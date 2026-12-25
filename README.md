@@ -2,20 +2,22 @@
 
 Turn the mistakes from your own Chess.com games into puzzles, and practise them until they stick.
 
-Open it at **https://elephant929.github.io/blunder-trainer/**. There is nothing to install and no account.
-
 1. Type your Chess.com username to get your games.
 2. Tap a game. Stockfish checks your moves and lists your blunders and mistakes.
 3. Save the ones worth learning, with a note.
 4. Practise them under **Train**. The ones you miss come back sooner.
 
-To send someone a link that opens with their games, add their username: `?player=USERNAME`.
+Sign in with your username and a PIN of your choice to open the same puzzles in any browser. To send someone a link that opens with their games, add their username: `?player=USERNAME`.
 
 ## How it works
 
-- It is a static site: plain HTML, CSS and JavaScript modules, with no build step. Serve the folder with any web server, for example `python3 -m http.server`.
-- Games come from Chess.com's public API, straight to the browser. PGN and FEN can also be pasted in.
-- Puzzles are saved in the browser's local storage, one deck per username. **Deck > Save a backup** exports them to a file.
+- `public/` is the site: plain HTML, CSS and JavaScript modules, with no build step. Games come from Chess.com's public API, straight to the browser, and Stockfish runs in the browser too.
+- `src/worker.js` is a small Cloudflare Worker for online decks. Each player's puzzles are in their own SQLite Durable Object. The PIN is hashed in the browser and never sent.
+- The browser keeps a copy of the deck, so practice works offline and changes are sent later.
+
+## Run it yourself
+
+It fits in Cloudflare's free plan. In the Cloudflare dashboard, go to **Workers & Pages > Create application > GitHub**, pick your copy of this repository, keep the settings and select **Save and Deploy**. To run it on your computer: `npx wrangler dev`.
 
 ## Credits and licence
 

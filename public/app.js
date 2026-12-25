@@ -1,6 +1,7 @@
 import { Chess } from './chess.js';
 import { Board, mini } from './board.js';
 import { engine, winPct } from './engine.js';
+import { state, setState, call, pinKey } from './sync.js';
 import { isFen, split, head, positions, SAMPLE } from './pgn.js';
 const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const RED = '#d9232c', GREEN = '#0b8a5d', DAY = 864e5;
@@ -15,6 +16,7 @@ function loadDeck() { cards = new Map(Object.entries(readKey(key('cards')))); ga
 function save(kind, id, data) {
   const all = readKey(key(kind)); if (data) all[id] = data; else delete all[id];
   let ok = true; try { localStorage.setItem(key(kind), JSON.stringify(all)); } catch { ok = false; warn('This browser is not letting the app save, so puzzles will be lost when you close it. A private window or full storage can cause this.'); }
+  if (ok && signedIn()) { const st = state(norm(player)); (st.pending ||= {})[kind + '/' + id] = 1; setState(norm(player), st); syncSoon(); }
   if (ok) loadDeck(); else { const m = { cards, games }[kind]; if (m) data ? m.set(id, data) : m.delete(id); else done.add(id); }
   refresh(); if (kind === 'cards' && data) navigator.storage?.persist?.().catch(() => {}); return true;
 }
@@ -23,9 +25,72 @@ function setPlayer(u) {
   u = u.trim().replace(/^@/, ''); if (norm(u) === norm(player)) { player = u; return; }
   // Puzzles made before a name was entered move to the first name that has no deck.
   if (!player && u && !Object.keys(readKey(key('cards', u))).length) for (const k of ['cards', 'games', 'done']) { const v = localStorage.getItem(key(k, '')); if (v) try { localStorage.setItem(key(k, u), v); localStorage.removeItem(key(k, '')); } catch {} }
-  player = u; loadDeck(); tr = null; online = new Map(); months = []; stopReview(); $('review').hidden = true; $('import').hidden = false;
+  player = u; loadDeck(); syncNote = ''; tr = null; online = new Map(); months = []; stopReview(); $('review').hidden = true; $('import').hidden = false;
   try { localStorage.setItem('bt:last', u); } catch {}
 }
+
+/* ---------- online deck ---------- */
+const signedIn = () => !!(player && state(norm(player)).token);
+let syncT, syncing = null, syncNote = '';
+const syncSoon = () => { clearTimeout(syncT); syncT = setTimeout(sync, 800); };
+function sync() { return syncing ||= run().catch(e => { syncNote = e.code === 'offline' ? 'Offline. Changes will be sent when you reconnect.' : e.message; }).finally(() => { syncing = null; refresh(); }); }
+async function run() {
+  const p = norm(player); if (!state(p).token) return;
+  for (let go = true; go;) {
+    const st = state(p), sent = Object.keys(st.pending || {}).slice(0, 100);
+    const changes = sent.map(k => { const [kind, id] = k.split('/'); return { kind, id, data: readKey(key(kind, p))[id] ?? null }; });
+    let r; try { r = await call('sync', { user: p, token: st.token, since: st.since || 0, changes }); }
+    catch (e) { if (e.code === 'signed_out') { const now = state(p); delete now.token; setState(p, now); drawSync(); toast('This browser was signed out. Sign in again to save online.'); } throw e; }
+    // Anything changed here while the request was out stays pending and is not overwritten.
+    const now = state(p); if (now.token !== st.token) return;
+    const same = k => { const c = changes[sent.indexOf(k)]; return c && JSON.stringify(readKey(key(c.kind, p))[c.id] ?? null) === JSON.stringify(c.data); };
+    for (const k of sent) if (same(k)) delete now.pending[k];
+    const by = {}; for (const i of r.items) if (!now.pending?.[i.kind + '/' + i.id]) { const all = by[i.kind] ||= readKey(key(i.kind, p)); if (i.data == null) delete all[i.id]; else if (i.kind !== 'cards' || validCard(i.data)) all[i.id] = i.data; }
+    try { for (const kind in by) localStorage.setItem(key(kind, p), JSON.stringify(by[kind])); } catch { throw new Error('This browser has no room for your deck.'); }
+    now.since = r.seq; setState(p, now); go = r.more || Object.keys(now.pending || {}).length > 0;
+    if (p === norm(player)) loadDeck();
+  }
+  syncNote = 'All puzzles are saved online.';
+}
+function drawSync() {
+  const on = signedIn(); $('signbar').hidden = on; if (on) warn('');
+  $('syncinfo').innerHTML = on ? `<h3>Your deck is online</h3><p>Signed in as ${esc(player)}. ${esc(syncNote)} Open this site in any browser and sign in with the same username and PIN.</p><div class="row"><button data-a="newpin">Change PIN</button><button data-a="signout">Sign out here</button></div>` : '<h3>Your deck is only in this browser</h3><p>Sign in to save it online and open it in any browser.</p><div class="row"><button class="go" data-a="signin">Sign in or create</button></div>';
+}
+const PIN_HELP = 'At least 6 letters or numbers. Don’t reuse a password from anywhere else.';
+function signin() {
+  const d = $('dlg'); d.dataset.id = ''; d.innerHTML = `<form id="sform"><h3>Open your online deck</h3><p>The same username and PIN open your puzzles in any browser. New here? Pick a PIN and your deck is created.</p><label for="suser">Chess.com username</label><input id="suser" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="40" required value="${esc(player)}"><label for="spin" style="margin-top:12px">PIN</label><input id="spin" type="password" autocomplete="current-password" minlength="6" maxlength="64" required><p class="dim" style="margin-top:6px">${PIN_HELP}</p><p id="serr" class="bad" role="alert"></p><div class="row"><button class="go" id="sgo">Continue</button><button type="button" data-a="closedlg">Cancel</button></div></form>`; if (!d.open) d.showModal(); (player ? $('spin') : $('suser')).focus();
+}
+let making = null;
+async function submitSign(create) {
+  const u = create ? making.u : $('suser').value.trim().replace(/^@/, ''), pin = create ? making.pin : $('spin').value, b = $('sgo'); if (!/^[\w-]{2,40}$/.test(u)) return $('serr').textContent = 'Chess.com usernames have only letters, numbers, - and _.';
+  b.disabled = true; $('serr').textContent = '';
+  try {
+    const r = await call('login', { user: norm(u), key: await pinKey(norm(u), pin), create: !!create }); making = null;
+    const changed = norm(u) !== norm(player); if (changed) setPlayer(u);
+    // Fetch the online copy first, then add only what it lacks from this browser.
+    const mine = {}; for (const k of ['cards', 'games', 'done']) mine[k] = readKey(key(k));
+    setState(norm(u), { token: r.token, since: 0, pending: {} }); await syncing; await sync();
+    const st = state(norm(u)); if (st.token) { let seen = await onlineIds(norm(u), st.token); for (const k in mine) for (const id in mine[k]) if (!seen.has(k + '/' + id)) { (st.pending ||= {})[k + '/' + id] = 1; } setState(norm(u), st); await sync(); }
+    $('dlg').close(); toast(r.created ? 'Your online deck is ready.' : `Signed in. ${cards.size} puzzle${cards.size === 1 ? '' : 's'} in your deck.`);
+    if (changed || !online.size) getGames(u); else refresh();
+  } catch (e) {
+    if (e.code === 'no_deck') { making = { u, pin }; $('sform').innerHTML = `<h3>Create an online deck for ${esc(u)}?</h3><p>There isn’t one yet. If you expected your puzzles here, go back and check the username.</p><p>Your PIN is <b>${esc(pin)}</b>. Write it down: it can’t be recovered if every browser is signed out.</p><p id="serr" class="bad" role="alert"></p><div class="row"><button type="button" class="go" id="sgo" data-a="createdeck">Create deck</button><button type="button" data-a="signin">Go back</button></div>`; return; }
+    if ($('serr')) { $('serr').textContent = e.message; b.disabled = false; }
+  }
+}
+// Every id the server knows, deleted ones too, so a deletion made elsewhere is not undone.
+async function onlineIds(u, token) { const ids = new Set(); for (let since = 0, more = true; more;) { const r = await call('sync', { user: u, token, since }); r.items.forEach(i => ids.add(i.kind + '/' + i.id)); since = r.seq; more = r.more; } return ids; }
+function newpin() { const d = $('dlg'); d.dataset.id = ''; d.innerHTML = `<form id="pform"><h3>Change your PIN</h3><p>Other browsers will be signed out.</p><label for="npin">New PIN</label><input id="npin" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" minlength="6" maxlength="64" required><p class="dim" style="margin-top:6px">${PIN_HELP}</p><p id="serr" class="bad" role="alert"></p><div class="row"><button class="go">Change PIN</button><button type="button" data-a="closedlg">Cancel</button></div></form>`; d.showModal(); }
+async function signout() {
+  const p = norm(player); await sync(); const st = state(p); if (Object.keys(st.pending || {}).length) return toast('Some puzzles are not saved online yet. Connect to the internet, then sign out.');
+  try { await call('logout', { user: p, token: st.token }); } catch (e) { return toast(e.message); }
+  for (const k of ['cards', 'games', 'done', 'sync']) localStorage.removeItem(key(k)); loadDeck(); tr = null; refresh(); toast('Signed out. Your deck is still online.');
+}
+document.addEventListener('submit', async e => {
+  if (e.target.id === 'sform') { e.preventDefault(); submitSign(); }
+  if (e.target.id === 'pform') { e.preventDefault(); const p = norm(player); try { await call('pin', { user: p, token: state(p).token, key: await pinKey(p, $('npin').value) }); $('dlg').close(); toast('PIN changed.'); } catch (x) { $('serr').textContent = x.message; } }
+});
+addEventListener('online', () => sync()); document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' ? sync() : signedIn() && Object.keys(state(norm(player)).pending || {}).length && sync());
 
 /* ---------- Chess.com's public game archive ---------- */
 let online = new Map(), months = [], fetching = 0;
@@ -91,7 +156,7 @@ function route() {
   if (view === 'train' && (!tr || tr.stage === 'idle')) nextCard(); refresh();
 }
 function refresh() {
-  const n = eachDue().length; $('due').textContent = n; $('due').hidden = !n;
+  drawSync(); const n = eachDue().length; $('due').textContent = n; $('due').hidden = !n;
   if (view === 'deck') drawDeck();
   if (view === 'add') drawGames();
   if (view === 'train' && loaded && (!tr || tr.stage === 'idle')) nextCard();
@@ -290,9 +355,10 @@ function backup() {
 const validCard = c => { try { return !!(play(c.fen, c.wrong.uci) && c.best.length && c.best.every(b => play(c.fen, b.uci)) && ['due', 'ivl', 'ease', 'reps', 'lapses'].every(k => Number.isFinite(c.srs[k])) && Number.isFinite(c.created) && [c.wBest, c.wWrong].every(w => w == null || Number.isFinite(w)) && [c.pv, c.refute].every(l => !l || Array.isArray(l) && l.every(u => /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u))) && (!c.last || /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(c.last)) && (!c.game?.url || /^https:\/\//.test(c.game.url))); } catch { return false; } };
 function restore(text) {
   let d; try { d = JSON.parse(text); } catch {} if (d?.app !== 'blunder-trainer' || !d.cards) return toast('That is not a Blunder trainer backup file.');
-  const all = readKey(key('cards')); let n = 0, bad = 0;
-  for (const [id, c] of Object.entries(d.cards)) { if (!/^c-\w+$/.test(id) || !validCard(c)) { bad++; continue; } if (!all[id] || (c.srs.reps || 0) > (all[id].srs.reps || 0)) { all[id] = c; n++; } }
+  const all = readKey(key('cards')); let n = 0, bad = 0; const add = [];
+  for (const [id, c] of Object.entries(d.cards)) { if (!/^c-\w+$/.test(id) || !validCard(c)) { bad++; continue; } if (!all[id] || (c.srs.reps || 0) > (all[id].srs.reps || 0)) { all[id] = c; n++; add.push(id); } }
   try { localStorage.setItem(key('cards'), JSON.stringify(all)); } catch { return toast('This browser has no room to load that backup.'); }
+  if (signedIn()) { const st = state(norm(player)); for (const id of add) (st.pending ||= {})['cards/' + id] = 1; setState(norm(player), st); syncSoon(); }
   loadDeck(); refresh(); toast(`${n} puzzle${n === 1 ? '' : 's'} loaded${bad ? `, ${bad} could not be read` : ''}.`);
 }
 
@@ -307,7 +373,7 @@ const acts = {
   grade: async b => { const id = tr.id; await flushNote(); const c = cards.get(id); if (!c) return nextCard(); if (await save('cards', id, { ...c, srs: sched(c.srs, b.dataset.g) })) { nextCard(); scrollTo(0, 0); } },
   extra: () => { flushNote(); nextCard(null, true); scrollTo(0, 0); },
   ply: b => $('review').contains(b) ? showPly(b, rb, rv.me === 'b') : showPly(b, tb, side(tr.c.fen) === 'b'),
-  older: async () => { const run = fetching; try { await older(run, 60); } catch (e) { $('ustat').className = 'bad'; $('ustat').textContent = e.message; } }, backup, restore: () => $('bfile').click(),
+  older: async () => { const run = fetching; try { await older(run, 60); } catch (e) { $('ustat').className = 'bad'; $('ustat').textContent = e.message; } }, backup, signin, newpin, signout, createdeck: () => submitSign(true), closedlg: () => $('dlg').close(), restore: () => $('bfile').click(),
   detail: b => detail(b.dataset.id), moredeck: () => { deckN += 48; drawDeck(); }, dsave: async () => { await saveDetail(); $('dlg').close(); },
   dplay: async () => { const id = $('dlg').dataset.id; await saveDetail(); $('dlg').close(); location.hash = 'train'; nextCard(id); },
   ddel: async () => { const id = $('dlg').dataset.id, c = cards.get(id); $('dlg').close(); if (await save('cards', id, null)) { if (tr?.id === id) tr = null; toast('Puzzle deleted.', 'Undo', () => save('cards', id, c)); } }
@@ -331,4 +397,4 @@ setInterval(() => { if (tr?.stage === 'idle' && document.visibilityState === 'vi
 const linked = new URLSearchParams(location.search).get('player'); let last = ''; try { last = localStorage.getItem('bt:last') || ''; } catch {}
 setPlayer(linked || last); loadDeck();
 if (player && !cards.size && !location.hash) history.replaceState(null, '', '#add');
-route(); if (player) getGames(player);
+route(); if (player) getGames(player); sync();

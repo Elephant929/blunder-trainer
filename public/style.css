@@ -53,3 +53,4 @@ footer{padding:16px;color:var(--dim);font-size:14px;border-top:1px solid var(--l
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #gbox{margin-bottom:44px}
 #uform .row{margin-top:0}#uform .go{flex:none}#ustat:empty{margin:0}.how.one{grid-template-columns:1fr;margin-top:44px}.how.one .row{margin-bottom:0}
+#signbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px max(16px,3vw);background:var(--sun);color:#151a33;font-weight:500}#signbar button{background:#151a33;color:#fff;border:0}dialog p:empty{margin:0}
