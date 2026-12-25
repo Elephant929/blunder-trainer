@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Blunder trainer</title>
+<meta name="description" content="Turn the blunders from your own Chess.com games into puzzles, and practise them until they stick. Free, no account needed.">
+<meta property="og:title" content="Blunder trainer"><meta property="og:description" content="Turn the blunders from your own Chess.com games into puzzles.">
+<meta name="theme-color" content="#2c418f"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header id="top"><h1>Blunder trainer</h1>
+<nav aria-label="Views"><a href="#train" id="n-train">Train<b id="due" hidden></b></a><a href="#add" id="n-add">Add</a><a href="#deck" id="n-deck">Deck</a></nav></header>
+<p id="warn" role="status" hidden></p>
+<main>
+<section id="v-train" class="play"><div class="field"><div class="board" id="tb"></div></div><div class="panel" id="tp" aria-live="polite"><p>Opening your deck…</p></div></section>
+
+<section id="v-add" hidden>
+ <div id="import"><div class="wrap">
+  <form id="uform"><h2>Your Chess.com games</h2><label for="user">Chess.com username</label><div class="row"><input id="user" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40"><button class="go">Get my games</button></div><p id="ustat" role="status"></p></form>
+  <div id="gbox" hidden><div class="row"><input id="gq" type="search" placeholder="Search opponents, openings, dates" aria-label="Search your games"><select id="gf" aria-label="Filter games"><option value="all">All games</option><option value="lost">Lost</option><option value="new">Not reviewed yet</option></select></div><p class="dim" id="gn"></p><div id="games"></div><div class="row"><button id="older" data-a="older" hidden>Load older games</button></div></div>
+  <h2>Or paste one in</h2>
+  <label for="paste">Paste a PGN (whole game) or a FEN (one position)</label>
+  <textarea id="paste" rows="5" spellcheck="false" autocapitalize="off" placeholder="1. e4 e5 2. Nf3 …"></textarea>
+  <p id="perr" class="bad" role="alert"></p>
+  <div class="row"><button class="go" data-a="load">Open game</button><button data-a="file">Open a .pgn file</button><button data-a="sample">Try a sample game</button><input type="file" id="file" multiple hidden aria-label="PGN file"></div>
+  <p class="dim">In the Chess.com app, open a game and tap More, Export PGN, then Copy. Games from other sites work too.</p>
+ </div></div>
+ <div id="review" class="play" hidden><div class="field"><div class="board" id="rb"></div><div class="steps"><button data-a="first" aria-label="First move">«</button><button data-a="prev" aria-label="Previous move">‹</button><span id="at"></span><button data-a="next" aria-label="Next move">›</button><button data-a="last" aria-label="Last move">»</button></div></div>
+ <div class="panel"><div id="rhead"></div><div id="redit"></div><div id="rlist"></div></div></div>
+</section>
+
+<section id="v-deck" hidden><div class="wrap"><h2>Your deck</h2><div class="row"><input id="q" type="search" placeholder="Search notes, opponents, moves" aria-label="Search the deck"><select id="flt" aria-label="Filter"><option value="all">All puzzles</option><option value="due">Due now</option><option value="hard">Ones I keep missing</option><option value="note">With notes</option></select></div><div id="cards"></div><div class="how one"><div><h3>Keep your deck safe</h3><p>Puzzles are saved in this browser, on this device. Clearing the browser’s data deletes them. Save a backup file now and then, or to move your deck to another device.</p><div class="row"><button data-a="backup">Save a backup</button><button data-a="restore">Load a backup</button><input type="file" id="bfile" hidden aria-label="Backup file"></div></div></div></div></section>
+</main>
+<footer>Free and open source (<a href="https://github.com/Elephant929/blunder-trainer">code</a>, GPLv3). Analysis by <a href="https://github.com/nmrugg/stockfish.js">Stockfish 18</a>, running on your device. Pieces by Colin M.L. Burnett. Not affiliated with Chess.com.</footer>
+<dialog id="dlg" aria-label="Puzzle"></dialog>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="app.js"></script>
+</body></html>
