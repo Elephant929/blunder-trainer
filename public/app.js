@@ -1,10 +1,12 @@
 import { Chess } from './chess.js';
 import { Board, mini } from './board.js';
 import { engine, winPct } from './engine.js';
-import { play, side, analyse, findMistakes, drop, roomy } from './analysis.js';
+import { play, side, evalAt, analyse, findMistakes, drop, roomy } from './analysis.js';
 import { state, setState, call, pinKey } from './sync.js';
 import { initFinds } from './finds.js';
 import { findPuzzles } from './tactics.js';
+import { advise, judge, RATE } from './coaches.js';
+import { BOTS } from './bots.js';
 import { initPlay } from './play.js';
 import { isFen, split, head, positions, SAMPLE } from './pgn.js';
 const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -15,7 +17,7 @@ let cards = new Map(), games = new Map(), done = new Map(), finds = new Map(), p
 const warn = t => { $('warn').textContent = t; $('warn').hidden = !t; };
 const norm = u => u.trim().replace(/^@/, '').toLowerCase(), key = (kind, p = player) => `bt:${norm(p)}:${kind}`;
 const readKey = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
-function loadDeck() { cards = new Map(Object.entries(readKey(key('cards')))); games = new Map(Object.entries(readKey(key('games')))); done = new Map(Object.entries(readKey(key('done')))); finds = new Map(Object.entries(readKey(key('finds'))).filter(([, f]) => { try { return /^(best|brill)$/.test(f.type) && play(f.fen, f.best[0].uci) && play(f.fen, f.played.uci); } catch { return false; } })); }
+function loadDeck() { cards = new Map(Object.entries(readKey(key('cards')))); games = new Map(Object.entries(readKey(key('games')))); done = new Map(Object.entries(readKey(key('done')))); finds = new Map(Object.entries(readKey(key('finds'))).filter(([, f]) => { try { return /^(best|brill|back)$/.test(f.type) && play(f.fen, f.best[0].uci) && play(f.fen, f.played.uci); } catch { return false; } })); }
 // Reads the stored copy first, so another open tab's changes are kept.
 function save(kind, id, data) {
   const all = readKey(key(kind)); if (data) all[id] = data; else delete all[id];
@@ -327,7 +329,7 @@ function openFen(fen) {
   begin({ g: null, pos: [{ fen }], me: side(fen), mode: 'wrong' });
 }
 function begin(o) { stopReview(); rv = { ply: 0, found: [], evals: [], tag: 'scan', ...o }; $('import').hidden = true; $('review').hidden = false; if (view !== 'add') location.hash = 'add'; drawHead(); drawReview(); drawEdit(); drawList(); scrollTo(0, 0); }
-function stopReview() { engine.cancel('scan'); engine.cancel('edit'); if (rv) rv.gone = true; rv = null; }
+function stopReview() { engine.cancel('scan'); engine.cancel('edit'); engine.cancel('coach'); if (rv) rv.gone = true; rv = null; }
 function closeReview() { stopReview(); $('review').hidden = true; $('import').hidden = false; $('paste').value = ''; drawGames(); }
 function drawHead() {
   const { g, me } = rv; $('rhead').innerHTML = `<div class="row" style="margin-top:0"><button data-a="close">‹ All games</button></div>` + (g ? `<h2>${esc(g.white)} – ${esc(g.black)}</h2><p class="dim">${esc([g.result, fmtDate(g.date), g.opening].filter(Boolean).join(', '))}</p><p id="prog" role="status"></p><div class="bar" id="pbar"><i></i></div><canvas id="graph" hidden role="img" aria-label="Your winning chances through the game"></canvas><label for="me">You played</label><select id="me"><option value="w" ${me === 'w' ? 'selected' : ''}>White (${esc(g.white)})</option><option value="b" ${me === 'b' ? 'selected' : ''}>Black (${esc(g.black)})</option></select>` : `<h2>${sideName(me)} to move</h2>`);
@@ -337,7 +339,24 @@ function drawReview() {
   $('at').textContent = !g ? 'Position' : p.san ? num(pos[ply - 1].fen, p.san) : 'Start'; document.querySelector('.steps').hidden = !g;
   if (d) rb.set({ fen: d.fen, flip: rv.me === 'b', last: d.last, move: !!rv.mode, arrows: [d.wrong && [d.wrong.uci, RED], (d.want?.[0] || d.best?.[0]) && [(d.want?.[0] || d.best[0]).uci, GREEN]].filter(Boolean) });
   else rb.set({ fen: p.fen, flip: rv.me === 'b', last: p.uci, move: !!rv.mode });
-  graph();
+  graph(); drawCoach();
+}
+/* The chosen coach comments on the move that led to the position on the board. */
+const VOICE = { ginger: ['Show me the game. I want blood on the board.', 'I would go for this: '], maisey: ['Let us creep through this game together.', 'Here is what I would sneak in: '], ged: ['Take your time. Step through the game and I will talk you through each move.', 'I would calmly play '] };
+let coachT; const coaches = BOTS.filter(b => b.style);
+async function drawCoach() {
+  const e = $('rcoach'), r = rv, i = r.ply; clearTimeout(coachT); if (!r.g) return e.innerHTML = '';
+  const k = coaches.find(b => b.id === getPref('coach')) || coaches.find(b => b.id === 'ged'), who = coaches.map(b => `<button data-a="coach" data-c="${b.id}" aria-pressed="${b === k}" aria-label="${b.name}">${game.face(b)}<small>${b.name}</small></button>`).join('');
+  const say = h => { e.innerHTML = `<h3>Your coach</h3><div class="pickcoach">${who}</div><div class="say" role="status">${h}</div>`; }, now = () => rv === r && r.ply === i;
+  if (!i) return say(`<p>${VOICE[k.style][0]}</p>`);
+  const p = r.pos[i], fen = r.pos[i - 1].fen, own = side(fen) === r.me; r.notes ||= {};
+  if (!r.notes[i]) {
+    say(`<p>Looking at ${esc(num(fen, p.san))}…</p>`); await new Promise(f => coachT = setTimeout(f, 250)); if (!now()) return;
+    engine.cancel('coach'); const a = await evalAt(fen, { ms: 700, mpv: 8, tag: 'coach' }), q = a && play(fen, p.uci), b = q && (q.mate ? [{ mate: -0.5, pv: [] }] : await evalAt(p.fen, { ms: 500, tag: 'coach' }));
+    if (!now()) return; if (!a?.[0] || !b?.[0]) return say('<p>The engine stopped answering. Step to another move and back to try again.</p>'); r.notes[i] = { a, v: judge(fen, p.uci, q, a, b, own ? 'your opponent' : 'you') }; return drawCoach();
+  }
+  const { a, v } = r.notes[i], bad = v.why, t = advise(k.style, fen, a), same = t.uci === p.uci;
+  say(`<p class="${v.rate}"><b class="tone">${own ? 'Your move' : 'Their move'}, ${esc(num(fen, p.san))}: ${RATE[v.rate].toLowerCase()}.</b></p><p>${own && /mistake|blunder/.test(v.rate) && k.style === 'ged' ? 'Let’s look at that one. ' : ''}${esc(bad ? `${v.why} ${own ? 'Better was' : 'They had'} ${v.better}. ${v.plan || ''}` : v.plan || 'It keeps the position steady.')}</p>${same ? `<p>That is my choice too.</p>` : `<p>${VOICE[k.style][1]}<b>${esc(t.san)}</b>. ${esc(t.text)}</p>`}`);
 }
 async function scan() {
   const r = rv; engine.cancel('scan'); const run = r.run = {}, live = () => rv === r && r.run === run, prog = (t, f) => { $('prog').textContent = t; $('pbar').hidden = f == null; $('pbar').firstChild.style.width = (f || 0) * 100 + '%'; };
@@ -370,7 +389,7 @@ function drawEdit() {
 <p class="dim">${`${nl - d.bad.length} of ${nl} moves are safe here. ${d.few ? 'Training accepts any of them.' : 'Training will ask you to find one.'}`}</p>
 <label for="dnote">Your comment</label><textarea id="dnote" rows="3" placeholder="Why is it a mistake? What is the better idea?">${esc(rv.note ?? old?.note ?? '')}</textarea><div class="row"><button class="go" data-a="keep">${old ? 'Update puzzle' : 'Add to training'}</button>${g ? '<button data-a="dropdraft">Back to the game</button>' : '<button data-a="redo">Choose another move</button>'}</div>`;
   }
-  const i = g ? nearMove() : null; e.innerHTML = i == null ? '' : `<div class="row"><button class="go" data-a="manual">${esc(num(pos[i].fen, pos[i + 1].san))} was a mistake</button></div><p class="dim">Adds this position to your training, with your own comment and better move.</p>`;
+  const i = g ? nearMove() : null, on = '<button data-a="fromhere">Play on from here</button>'; e.innerHTML = i == null ? `<div class="row">${on}</div>` : `<div class="row"><button data-a="manual">${esc(num(pos[i].fen, pos[i + 1].san))} was a mistake</button>${on}</div><p class="dim">Adds this position to your training, with your own comment and better move.</p>`;
 }
 async function draft(fen, wrong, extra) {
   const r = rv; r.d = { fen, wrong, best: [], bad: [], ...extra }; r.mode = 'wait'; r.note = null; drawEdit(); drawReview();
@@ -412,14 +431,15 @@ function deckList() {
 const MODES = {
   best: ['Best move', 'One move is clearly best. Find it.', 'Find the best move in positions from your own games.'],
   brill: ['Brilliants', 'What could you do that is brilliant?', 'Brilliant moves you could have played: you let a piece go and come out better. They are rare, so expect about one in every few games.'],
+  back: ['Comebacks', 'Win from a losing position', 'Positions where you were losing. Find the move that turns it around, or play it out against a bot. To do this in any other game, open it under Add, step to the position and tap Play on from here.'],
   danger: ['Avoid the danger', 'Your own blunders', 'Positions where you went wrong. Tap any puzzle to play it, even when it is not due.']
 };
 let mode = null;
 const findList = () => [...finds].filter(([, f]) => f.type === mode).sort((a, b) => !!a[1].solved - !!b[1].solved || b[1].created - a[1].created);
-const unfound = () => allGames().filter(g => mine(g) && !done.has('x-' + g.id));
+const unfound = () => allGames().filter(g => mine(g) && done.get('x-' + g.id) !== 2);
 // Tapping a puzzle plays it, so the list doesn't give the answer away.
 function drawDeck() {
-  mode ||= [...finds.values()].some(f => f.type === 'best') || !cards.size ? 'best' : 'danger'; const danger = mode === 'danger', n = { best: 0, brill: 0, danger: cards.size }; for (const f of finds.values()) n[f.type]++;
+  mode ||= [...finds.values()].some(f => f.type === 'best') || !cards.size ? 'best' : 'danger'; const danger = mode === 'danger', n = { best: 0, brill: 0, back: 0, danger: cards.size }; for (const f of finds.values()) n[f.type]++;
   $('pmodes').innerHTML = Object.entries(MODES).map(([k, [t, s]]) => `<button data-a="pmode" data-m="${k}" aria-pressed="${k === mode}">${t} (${n[k]})<small>${s}</small></button>`).join(''); $('pabout').textContent = MODES[mode][2];
   $('pfind').hidden = danger; $('pfilter').hidden = !danger; $('findgo').disabled = !!sc; $('findgo').className = danger || findList().length ? '' : 'go';
   const L = danger ? deckList() : findList(); $('playall').hidden = !L.length; $('playall').textContent = L.length === n[mode] ? `Play all ${L.length}` : `Play these ${L.length}`; if (!danger) return drawFinds(L);
@@ -427,23 +447,23 @@ function drawDeck() {
   if (L.length > deckN) $('cards').insertAdjacentHTML('beforeend', '<button data-a="moredeck">Show more</button>');
 }
 function drawFinds(L) {
-  $('cards').innerHTML = L.slice(0, deckN).map(([id, f]) => `<button class="card" data-a="playfind" data-id="${esc(id)}">${mini(f.fen, side(f.fen) === 'b')}<b>${sideName(side(f.fen))} to move</b><small>${f.game?.opp ? 'vs ' + esc(f.game.opp) : ''}</small><small>${f.solved ? 'Solved' : f.tries ? 'Not solved yet' : 'Not tried yet'}</small></button>`).join('') || `<div class="none"><p>${!allGames().length ? 'Get your games first, then come back here.' : `No ${mode === 'brill' ? 'brilliants' : 'puzzles'} here yet. ${unfound().length ? 'Look through a few of your games to find some.' : 'All the games in your list have been looked through. Load older games under Add.'}`}</p>${allGames().length ? '' : `<div class="row"><button class="go" data-a="goadd">Get my games</button>${signedIn() ? '' : '<button data-a="signdeck">Sign in</button>'}</div>`}</div>`;
+  $('cards').innerHTML = L.slice(0, deckN).map(([id, f]) => `<button class="card" data-a="playfind" data-id="${esc(id)}">${mini(f.fen, side(f.fen) === 'b')}<b>${sideName(side(f.fen))} to move</b><small>${f.game?.opp ? 'vs ' + esc(f.game.opp) : ''}</small><small>${f.out ? 'Play it out. ' : ''}${f.solved ? 'Solved' : f.tries ? 'Not solved yet' : 'Not tried yet'}</small></button>`).join('') || `<div class="none"><p>${!allGames().length ? 'Get your games first, then come back here.' : `No ${mode === 'brill' ? 'brilliants' : mode === 'back' ? 'comebacks' : 'puzzles'} here yet. ${unfound().length ? 'Look through a few of your games to find some.' : 'All the games in your list have been looked through. Load older games under Add.'}`}</p>${allGames().length ? '' : `<div class="row"><button class="go" data-a="goadd">Get my games</button>${signedIn() ? '' : '<button data-a="signdeck">Sign in</button>'}</div>`}</div>`;
   if (L.length > deckN) $('cards').insertAdjacentHTML('beforeend', '<button data-a="moredeck">Show more</button>');
 }
 // Looks through a few games for best-move and brilliant puzzles. Each game is saved before the next begins.
 async function startFind() {
   if (sc) return toast('A scan is already running.'); const gs = unfound().slice(0, Math.min(MAX_SCAN, +$('fn').value)); if (!gs.length) return toast(allGames().length ? 'All the games in your list have been looked through. Load older games under Add.' : 'Get your games first, under Add.');
-  const me = sc = { ids: [], n: gs.length, added: 0, find: true }, live = () => sc === me, c = { best: 0, brill: 0 }; let failed = 0; scEnd = null; drawScan('Starting the engine (a 7 MB download the first time)…', 0); drawDeck(); awake();
+  const me = sc = { ids: [], n: gs.length, added: 0, find: true }, live = () => sc === me, c = { best: 0, brill: 0, back: 0 }; let failed = 0; scEnd = null; drawScan('Starting the engine (a 7 MB download the first time)…', 0); drawDeck(); awake();
   if (!await engine.start()) { if (live()) { sc = null; scEnd = { text: 'The engine could not start in this browser, so games can’t be looked through here.' }; refresh(); } return; }
   for (const [k, g] of gs.entries()) {
     const s = mine(g), opp = s === 'w' ? g.black : g.white; let out = null;
     try { const pos = positions(g.pgn), o = { tag: 'auto', live, onMove: (i, n) => drawScan(`Looking for puzzles in game ${k + 1} of ${gs.length}, against ${opp}. ${plural(me.added, 'puzzle')} found.`, (k + i / n) / gs.length) }; out = await findPuzzles(pos, s, o); if (!out && live()) out = await findPuzzles(pos, s, o); } catch (e) { console.error(e); }
     if (!live()) return; if (!out) { failed++; continue; }
     for (const { ply, ...f } of out) { const id = 'f' + cardId({ fen: f.fen, wrong: f.best[0] }).slice(1); if (finds.has(id)) continue; save('finds', id, { ...f, created: Date.now(), game: { id: g.id, opp, date: g.date, url: g.url } }); me.added++; c[f.type]++; }
-    save('done', 'x-' + g.id, 1);
+    save('done', 'x-' + g.id, 2);
   }
-  sc = null; lock?.release?.().catch(() => {}); if (c.best + c.brill && !c[mode]) mode = c.best ? 'best' : 'brill';
-  scEnd = { text: `${c.best + c.brill ? `Found ${[c.best && plural(c.best, 'best-move puzzle'), c.brill && plural(c.brill, 'brilliant')].filter(Boolean).join(' and ')} in ${plural(gs.length, 'game')}.` : `Nothing new in ${plural(gs.length, 'game')}. Try a few more.`}${failed ? ` ${plural(failed, 'game')} could not be read.` : ''}`, go: c.best + c.brill && view !== 'deck' ? ['puzzles', 'See them'] : null }; refresh();
+  sc = null; lock?.release?.().catch(() => {}); const sum = c.best + c.brill + c.back, parts = [c.best && plural(c.best, 'best-move puzzle'), c.brill && plural(c.brill, 'brilliant'), c.back && plural(c.back, 'comeback')].filter(Boolean); if (sum && !c[mode] && mode !== 'danger') mode = c.best ? 'best' : c.brill ? 'brill' : 'back';
+  scEnd = { text: `${sum ? `Found ${parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1) : parts[0]} in ${plural(gs.length, 'game')}.` : `Nothing new in ${plural(gs.length, 'game')}. Try a few more.`}${failed ? ` ${plural(failed, 'game')} could not be read.` : ''}`, go: sum && view !== 'deck' ? ['puzzles', 'See them'] : null }; refresh();
 }
 function detail(id) {
   const c = cards.get(id), d = $('dlg'); if (!c) return; d.dataset.id = id;
@@ -481,6 +501,8 @@ const acts = {
   hint: () => { tr.hint = true; tr.failed = true; if (tr.stage === 'ask') ask(); }, reveal: () => { tr.failed = true; engine.cancel('try'); solve(); }, retry: () => { tr.stage = 'ask'; ask(); },
   grade: async b => { const id = tr.id; await flushNote(); const c = cards.get(id); if (!c) return nextCard(); if (await save('cards', id, { ...c, srs: sched(c.srs, b.dataset.g) })) { nextCard(); scrollTo(0, 0); } },
   puzzles: () => { if (view === 'train' && tr?.stage === 'idle') mode = 'danger'; scEnd = null; location.hash = 'deck'; }, signdeck: signin, playcard: b => { flushNote(); const L = deckList().map(([id]) => id), i = L.indexOf(b.dataset.id); queue = L.slice(i + 1); location.hash = 'train'; nextCard(b.dataset.id); scrollTo(0, 0); },
+  settings: () => { const d = $('dlg'); d.dataset.id = ''; d.innerHTML = `<h3>Settings</h3><label class="check"><input type="checkbox" id="spre" ${getPref('pre') === '0' ? '' : 'checked'}> Premoves</label><p class="dim">Choose your next move while your opponent is thinking. To cancel a premove, tap Cancel premove or an empty square.</p><div class="row"><button class="go" data-a="closedlg">Done</button></div>`; d.showModal(); $('spre').onchange = e => { setPref('pre', e.target.checked ? '1' : '0'); game.redraw(); }; },
+  playon: () => { const d = $('dlg'), f = d.dataset.fen, b = $('obot').value, m = $('ome').value; d.close(); takeOver(f, b, m); }, fromhere: () => playFrom(rv.d?.fen || rv.pos[rv.ply].fen, rv.me), coach: b => { setPref('coach', b.dataset.c); drawCoach(); },
   pmode: b => { mode = b.dataset.m; deckN = 48; drawDeck(); }, findgo: startFind, playfind: b => { const L = findList().map(([id]) => id); puz.start(L.slice(L.indexOf(b.dataset.id))); location.hash = 'find'; },
   playall: () => { if (mode !== 'danger') { puz.start(findList().map(([id]) => id)); return location.hash = 'find'; } flushNote(); queue = deckList().map(([id]) => id); location.hash = 'train'; nextCard(); scrollTo(0, 0); },
   extra: () => { flushNote(); nextCard(null, true); scrollTo(0, 0); },
@@ -508,11 +530,18 @@ addEventListener('resize', () => rv && graph());
 setInterval(() => { if (tr?.stage === 'idle' && document.visibilityState === 'visible') refresh(); }, 30000);
 
 /* ---------- play ---------- */
-const puz = initFinds({ esc, lineHtml, source, get: id => finds.get(id), save: (id, f) => save('finds', id, f), back: () => location.hash = 'deck' });
+const puz = initFinds({ esc, lineHtml, source, get: id => finds.get(id), save: (id, f) => save('finds', id, f), back: () => location.hash = 'deck', bots: () => game.options(), playFrom, play: takeOver });
+function takeOver(fen, bot, me, from) { game.startFrom(fen, bot, me, from); location.hash = 'play'; if (view === 'play') game.show(); }
+function playFrom(fen, me) {
+  if (new Chess(fen).isGameOver()) return toast('The game is over in this position. Step back a move or two.');
+  const d = $('dlg'); d.dataset.id = ''; d.innerHTML = `<h3>Play on from here</h3><p>${sideName(side(fen))} moves first.</p><label for="obot">Play against</label><select id="obot">${game.options()}</select><label for="ome" style="margin-top:12px">You play</label><select id="ome"><option value="w">White</option><option value="b" ${me === 'b' ? 'selected' : ''}>Black</option></select><div class="row"><button class="go" data-a="playon">Start</button><button data-a="closedlg">Cancel</button></div>`; d.dataset.fen = fen; d.showModal();
+}
 let game = null;
 const setPref = (k, v) => { try { localStorage.setItem('bt-set:' + k, v); } catch {} }, getPref = k => { try { return localStorage.getItem('bt-set:' + k); } catch { return null; } };
-game = initPlay({ esc, toast, games: () => readKey(key('play')), save: (id, d) => save('play', id, d), clear: () => localStorage.removeItem(key('play')), current: () => readKey(key('playing')).id, setCurrent: id => { try { localStorage.setItem(key('playing'), JSON.stringify({ id })); } catch {} }, player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
+game = initPlay({ premoves: () => getPref('pre') !== '0', esc, toast, games: () => readKey(key('play')), save: (id, d) => save('play', id, d), clear: () => localStorage.removeItem(key('play')), current: () => readKey(key('playing')).id, setCurrent: id => { try { localStorage.setItem(key('playing'), JSON.stringify({ id })); } catch {} }, player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
   saveCard: (d, g, me) => { const id = cardId(d), old = cards.get(id); save('cards', id, makeCard(withSaved(d), g, me, old?.note || '', old)); },
+  solved: id => { const f = finds.get(id); if (f) save('finds', id, { ...f, solved: true }); }, coach: () => getPref('coach') || 'ged', setCoach: v => setPref('coach', v), open: id => { const g = allGames().find(g => g.id === id); g && openGame(g); },
+  recent: () => allGames().sort((a, b) => stamp(b).localeCompare(stamp(a))).slice(0, 5).map(g => ({ id: g.id, white: g.white, black: g.black, info: [outcome(g), fmtDate(g.date), g.opening].filter(Boolean).join(', ') })),
   review: (pgn, me) => { openGame(head(pgn)); if (rv && rv.me !== me) { rv.me = me; drawHead(); drawEdit(); drawReview(); scan(); } } });
 
 /* ---------- start ---------- */
