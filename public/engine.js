@@ -41,10 +41,12 @@ function pump() {
   worker.postMessage('setoption name MultiPV value ' + cur.mpv);
   worker.postMessage('position fen ' + cur.fen);
   worker.postMessage('go movetime ' + cur.ms);
+  // A phone can kill the engine in the background. Start a fresh one rather than wait for ever.
+  const c = cur; c.t = setTimeout(() => { if (cur !== c) return; worker.terminate(); state = 'off'; cur = null; c.res(null); if (queue.length) engine.start(); }, cur.ms + 20000);
 }
 function line(l) {
   if (!cur) return;
-  if (l.startsWith('bestmove')) { const c = cur; cur = null; c.res(c.dead || !c.out[0] ? null : c.out); return pump(); }
+  if (l.startsWith('bestmove')) { const c = cur; cur = null; clearTimeout(c.t); c.res(c.dead || !c.out[0] ? null : c.out); return pump(); }
   if (/(upper|lower)bound/.test(l)) return;
   const m = /multipv (\d+) .*?score (cp|mate) (-?\d+).*? pv (.+)$/.exec(l);
   if (m) cur.out[m[1] - 1] = { [m[2]]: +m[3], pv: m[4].trim().split(' ') };

@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Blunder trainer</title>
-<meta name="description" content="Turn the blunders from your own Chess.com games into puzzles, and practise them until they stick. Free.">
-<meta property="og:title" content="Blunder trainer"><meta property="og:description" content="Turn the blunders from your own Chess.com games into puzzles.">
+<meta name="description" content="Turn the blunders from your own Chess.com games into flashcards, and practise them until they stick. Free.">
+<meta property="og:title" content="Blunder trainer"><meta property="og:description" content="Turn the blunders from your own Chess.com games into flashcards.">
 <meta name="theme-color" content="#2c418f"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="style.css">
@@ -10,14 +10,18 @@
 <header id="top"><h1>Blunder trainer</h1>
 <nav aria-label="Views"><a href="#train" id="n-train">Train<b id="due" hidden></b></a><a href="#add" id="n-add">Add</a><a href="#deck" id="n-deck">Deck</a></nav></header>
 <p id="warn" role="status" hidden></p>
-<div id="signbar" hidden><span>Use your puzzles in any browser.</span><button data-a="signin">Sign in or create a deck</button></div>
+<div id="signbar" hidden><span>Use your flashcards in any browser.</span><button data-a="signin">Sign in or create a deck</button></div>
+<div id="scanbar" hidden><div id="scmain"><span id="sctext"></span><div class="bar"><i id="scfill"></i></div></div><div id="scbtn"></div></div>
 <main>
 <section id="v-train" class="play"><div class="field"><div class="board" id="tb"></div></div><div class="panel" id="tp" aria-live="polite"><p>Opening your deck…</p></div></section>
 
 <section id="v-add" hidden>
  <div id="import"><div class="wrap">
   <form id="uform"><h2>Your Chess.com games</h2><label for="user">Chess.com username</label><div class="row"><input id="user" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40"><button class="go">Get my games</button></div><p id="ustat" role="status"></p></form>
-  <div id="gbox" hidden><div class="row"><input id="gq" type="search" placeholder="Search opponents, openings, dates" aria-label="Search your games"><select id="gf" aria-label="Filter games"><option value="all">All games</option><option value="lost">Lost</option><option value="new">Not reviewed yet</option></select></div><p class="dim" id="gn"></p><div id="games"></div><div class="row"><button id="older" data-a="older" hidden>Load older games</button></div></div>
+  <div id="gbox" hidden>
+   <div class="how scan"><div><h3>Turn blunders into flashcards</h3><p>Scan a few games at a time. Each blunder found goes straight into your training.</p><div class="row"><span id="scpick"><label for="scn" class="in">Newest not scanned</label><select id="scn"><option>3</option><option selected>5</option><option>10</option><option>20</option></select></span><button class="go" id="scgo" data-a="scgo">Scan</button><button id="scclear" data-a="scclear" hidden>Clear selection</button></div>
+   <label class="check"><input type="checkbox" id="minor"> Include smaller mistakes</label><label class="check"><input type="checkbox" id="auto" checked> Scan new games when I refresh</label></div></div>
+   <div class="row"><button id="rf" data-a="refreshgames">Refresh games</button></div><div class="row"><input id="gq" type="search" placeholder="Search opponents, openings, dates" aria-label="Search your games"><select id="gf" aria-label="Filter games"><option value="all">All games</option><option value="lost">Lost</option><option value="new">Not scanned yet</option></select></div><p class="dim" id="gn"></p><div id="games"></div><div class="row"><button id="older" data-a="older" hidden>Load older games</button></div></div>
   <h2>Or paste one in</h2>
   <label for="paste">Paste a PGN (whole game) or a FEN (one position)</label>
   <textarea id="paste" rows="5" spellcheck="false" autocapitalize="off" placeholder="1. e4 e5 2. Nf3 …"></textarea>
@@ -29,10 +33,10 @@
  <div class="panel"><div id="rhead"></div><div id="redit"></div><div id="rlist"></div></div></div>
 </section>
 
-<section id="v-deck" hidden><div class="wrap"><h2>Your deck</h2><div class="row"><input id="q" type="search" placeholder="Search notes, opponents, moves" aria-label="Search the deck"><select id="flt" aria-label="Filter"><option value="all">All puzzles</option><option value="due">Due now</option><option value="hard">Ones I keep missing</option><option value="note">With notes</option></select></div><div id="cards"></div><div class="how one"><div id="syncinfo"></div><div><h3>Backup file</h3><p>A copy of your puzzles to keep or to load into another deck.</p><div class="row"><button data-a="backup">Save a backup</button><button data-a="restore">Load a backup</button><input type="file" id="bfile" hidden aria-label="Backup file"></div></div></div></div></section>
+<section id="v-deck" hidden><div class="wrap"><h2>Your deck</h2><div class="row"><input id="q" type="search" placeholder="Search notes, opponents, moves" aria-label="Search the deck"><select id="flt" aria-label="Filter"><option value="all">All flashcards</option><option value="due">Due now</option><option value="hard">Ones I keep missing</option><option value="note">With notes</option></select></div><div id="cards"></div><div class="how one"><div id="syncinfo"></div><div><h3>Backup file</h3><p>A copy of your flashcards to keep or to load into another deck.</p><div class="row"><button data-a="backup">Save a backup</button><button data-a="restore">Load a backup</button><input type="file" id="bfile" hidden aria-label="Backup file"></div></div></div></div></section>
 </main>
 <footer>Free and open source (<a href="https://github.com/Elephant929/blunder-trainer">code</a>, GPLv3). Analysis by <a href="https://github.com/nmrugg/stockfish.js">Stockfish 18</a>, running on your device. Pieces by Colin M.L. Burnett. Not affiliated with Chess.com.</footer>
-<dialog id="dlg" aria-label="Puzzle"></dialog>
+<dialog id="dlg" aria-label="Flashcard"></dialog>
 <div id="toast" role="status" hidden></div>
 <script type="module" src="app.js"></script>
 </body></html>

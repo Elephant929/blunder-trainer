@@ -41,7 +41,7 @@ input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);
 .bar{height:8px;background:var(--soft);border-radius:4px;overflow:hidden;margin:8px 0 14px}.bar i{display:block;height:100%;background:var(--sun);width:0}
 #graph{display:block;width:100%;height:84px;background:#151a33;border-radius:8px;margin-bottom:14px;cursor:pointer}
 .chance{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;margin:0 0 14px;font-size:15px}.chance .bar{margin:0;height:12px}.chance .w i{background:var(--red)}.chance .b i{background:var(--ok)}
-.grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin:16px 0}.grade button{padding:8px 4px}.grade small{display:block;font-weight:400;font-size:13px}
+.grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:16px 0}.grade button{padding:8px 4px}.grade small{display:block;font-weight:400;font-size:13px}
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:20px 16px;margin-top:18px}
 .card{all:unset;cursor:pointer;display:block}.card:focus-visible{outline:3px solid var(--sun);outline-offset:4px}
 .mini{position:relative;aspect-ratio:1;background:conic-gradient(var(--dk) 25%,var(--lt) 0 50%,var(--dk) 0 75%,var(--lt) 0) 0 0/25% 25%;border-radius:6px;overflow:hidden;margin-bottom:8px}.mini img{position:absolute;width:12.5%;height:12.5%}
@@ -54,3 +54,8 @@ footer{padding:16px;color:var(--dim);font-size:14px;border-top:1px solid var(--l
 #gbox{margin-bottom:44px}
 #uform .row{margin-top:0}#uform .go{flex:none}#ustat:empty{margin:0}.how.one{grid-template-columns:1fr;margin-top:44px}.how.one .row{margin-bottom:0}
 #signbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px max(16px,3vw);background:var(--sun);color:#151a33;font-weight:500}#signbar button{background:#151a33;color:#fff;border:0}dialog p:empty{margin:0}
+#scanbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px max(16px,3vw);background:#151a33;color:#fff;position:sticky;top:0;z-index:6}#scmain{flex:1 1 220px}#scanbar .bar{margin:6px 0 0;background:#ffffff30}#scbtn{display:flex;gap:8px}#scanbar button{background:#ffffff22;color:#fff;border:0}
+.how.scan{grid-template-columns:1fr;margin:12px 0 4px}.how.scan p{margin-bottom:8px}#scpick{display:flex;align-items:center;gap:10px}#scpick select{width:auto;flex:none;background:var(--bg)}.in{margin:0;font-weight:400}
+.check{display:flex;align-items:center;gap:10px;font-weight:400;min-height:44px;margin:0}input[type=checkbox]{width:22px;height:22px;min-height:0;flex:none;accent-color:#2c418f;margin:0}
+.grow{display:flex;border-top:1px solid var(--line)}.grow .item{border:0}.tick{display:flex;align-items:center;justify-content:center;width:44px;margin:0 0 0 -10px;flex:none;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;max-width:none}.chips b{flex-basis:100%}.chip{display:inline-flex;align-items:center;background:var(--soft);border-radius:9px;padding:0 12px;min-height:40px;font-weight:500}.chip button{border:0;background:none;padding:0 10px;margin-right:-12px;min-height:40px;font-size:20px}

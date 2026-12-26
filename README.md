@@ -1,18 +1,18 @@
 # Blunder trainer
 
-Turn the mistakes from your own Chess.com games into puzzles, and practise them until they stick.
+Turn the mistakes from your own Chess.com games into flashcards, and practise them until they stick.
 
-1. Type your Chess.com username to get your games.
-2. Tap a game. Stockfish checks your moves and lists your blunders and mistakes.
-3. Save the ones worth learning, with a note.
-4. Practise them under **Train**. The ones you miss come back sooner.
+1. Type your Chess.com username to get your games. **Refresh games** picks up one you just finished.
+2. Scan a few games at a time. Stockfish finds your blunders and adds them as flashcards.
+3. Or step through a game and mark any of your moves as a mistake, with your own comment and better move.
+4. Practise under **Train**. Any move that avoids the danger is accepted. The ones you miss come back sooner.
 
-Sign in with your username and a PIN of your choice to open the same puzzles in any browser. To send someone a link that opens with their games, add their username: `?player=USERNAME`.
+Sign in with your username and a PIN of your choice to open the same flashcards in any browser. To send someone a link that opens with their games, add their username: `?player=USERNAME`.
 
 ## How it works
 
 - `public/` is the site: plain HTML, CSS and JavaScript modules, with no build step. Games come from Chess.com's public API, straight to the browser, and Stockfish runs in the browser too.
-- `src/worker.js` is a small Cloudflare Worker for online decks. Each player's puzzles are in their own SQLite Durable Object. The PIN is hashed in the browser and never sent.
+- `src/worker.js` is a small Cloudflare Worker for online decks. Each player's flashcards are in their own SQLite Durable Object. The PIN is hashed in the browser and never sent.
 - The browser keeps a copy of the deck, so practice works offline and changes are sent later.
 
 ## Run it yourself
