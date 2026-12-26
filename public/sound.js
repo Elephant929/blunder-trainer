@@ -15,3 +15,8 @@ export function moveSound(p, take) {
   const o = ac.createOscillator(), len = take ? .13 : .08; o.type = 'triangle'; o.frequency.setValueAtTime(take ? 300 : 420, t); o.frequency.exponentialRampToValueAtTime(take ? 90 : 160, t + len);
   g.gain.setValueAtTime(volume * .6, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g); o.start(t); o.stop(t + len);
 }
+// A bright little tune for a solved puzzle, higher with every one in a row, and a soft low note for a miss.
+export function chime(ok, n = 1) {
+  if (!volume || document.hidden) return; const c = audio(); if (!c) return; const t = c.currentTime, up = 2 ** (Math.min(n, 12) / 12);
+  (ok ? [523, 659, 784] : [196, 165]).forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(), at = t + i * .085; o.type = ok ? 'triangle' : 'sine'; o.frequency.value = f * (ok ? up : 1); g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(volume * .35, at + .01); g.gain.exponentialRampToValueAtTime(.001, at + .28); o.connect(g).connect(c.destination); o.start(at); o.stop(at + .3); });
+}

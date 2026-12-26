@@ -14,6 +14,8 @@ Sign in with your username and a PIN of your choice to open the same flashcards 
 
 You can also play real people on Lichess with your own account (`public/lichess.js`, using its Board API). The engine is off for the whole game, because Lichess forbids computer help.
 
+**Fun puzzles** gives five short puzzles a day, endless ones, a two-minute rush and another go at the ones you missed. They come from Lichess and from public Chess.com games, found with Stockfish.
+
 **Settings** has board colours, cat pieces, piece size, sounds, voice lines, your own recorded voices, a report after every game with a rating guess and your best and brilliant moves, premoves and what the board shows.
 
 ## How it works
@@ -28,6 +30,6 @@ It fits in Cloudflare's free plan. In the Cloudflare dashboard, go to **Workers 
 
 ## Credits and licence
 
-GPLv3, see [LICENSE](LICENSE). It includes [Stockfish.js 18](https://github.com/nmrugg/stockfish.js) (GPLv3), [chess.js](https://github.com/jhlywa/chess.js) (BSD 2-Clause, see [LICENSE-chess.js](LICENSE-chess.js)), chess pieces by Colin M.L. Burnett (GPLv2+), the voices of Pip, Nora, Bram, Rosa, Olive, Rufus and the seven bots from Lola to Linh made with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0), the opening names from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0), CC0 cat recordings from Freesound by way of the ESC-50 dataset, the K.O. announcer from Kenney's [Voiceover Pack: Fighter](https://kenney.nl/assets/voiceover-pack-fighter) (CC0), the K.O. call by [Alivvie](https://freesound.org/people/Alivvie/sounds/555624/) (CC0), and the [Rubik](https://github.com/googlefonts/rubik) typeface (SIL OFL 1.1, see [LICENSE-rubik](LICENSE-rubik)).
+GPLv3, see [LICENSE](LICENSE). It includes [Stockfish.js 18](https://github.com/nmrugg/stockfish.js) (GPLv3), [chess.js](https://github.com/jhlywa/chess.js) (BSD 2-Clause, see [LICENSE-chess.js](LICENSE-chess.js)), chess pieces by Colin M.L. Burnett (GPLv2+), the voices of Pip, Nora, Bram, Rosa, Olive, Rufus and the seven bots from Lola to Linh made with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0), the opening names from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0), CC0 cat recordings from Freesound by way of the ESC-50 dataset, the K.O. announcer from Kenney's [Voiceover Pack: Fighter](https://kenney.nl/assets/voiceover-pack-fighter) (CC0), most of the fun puzzles from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0), the K.O. call by [Alivvie](https://freesound.org/people/Alivvie/sounds/555624/) (CC0), and the [Rubik](https://github.com/googlefonts/rubik) typeface (SIL OFL 1.1, see [LICENSE-rubik](LICENSE-rubik)).
 
 Not affiliated with Chess.com.
