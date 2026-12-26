@@ -6,25 +6,25 @@ import { engine } from './engine.js';
 import { play, side, evalAt, analyse } from './analysis.js';
 import { advise, ouch, judge, RATE } from './coaches.js';
 import { cat, uncle } from './cats.js';
-import { BOTS, botMove } from './bots.js';
+import { BOTS, LIVES, as, botMove } from './bots.js';
 const $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms));
 
 // app: {esc, toast, key, player, lineHtml, showLine, saveCard, hasCard, review, go}
 export function initPlay(app) {
   const { esc } = app; let g = null; // {bot, me, moves:[{uci,san,rate,better,why}], stage, over}
   const board = new Board($('pb'), onMove), chess = () => { const c = new Chess(g.fen); for (const m of g.moves) c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); return c; };
-  const bot = () => BOTS.find(b => b.id === g.bot), live = x => g === x, mineCount = r => g.moves.filter(m => m.rate === r).length;
+  const bot = () => as(g.bot, g.evil), live = x => g === x, mineCount = r => g.moves.filter(m => m.rate === r).length;
   // Explanations are kept for the last move only, so a long game stays small.
-  const store = () => { if (g.moves.length) app.save(g.id, { fen: g.fen, from: g.from, bot: g.bot, me: g.me, over: g.over, start: g.start, at: Date.now(), moves: g.moves.map((m, i) => i < g.moves.length - 2 ? { uci: m.uci, san: m.san, rate: m.rate, saved: m.saved } : m) }); };
+  const store = () => { if (g.moves.length || g.lives < LIVES) app.save(g.id, { lives: g.lives, evil: g.evil, fen: g.fen, from: g.from, bot: g.bot, me: g.me, over: g.over, start: g.start, at: Date.now(), moves: g.moves.map((m, i) => i < g.moves.length - 2 ? { uci: m.uci, san: m.san, rate: m.rate, saved: m.saved } : m) }); };
   const valid = s => { try { if (!BOTS.some(b => b.id === s.bot) || !/^[wb]$/.test(s.me) || !s.moves.every(m => !m.rate || RATE[m.rate])) return false; const c = new Chess(s.fen); for (const m of s.moves) c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); return true; } catch { return false; } };
   const list = () => Object.entries(app.games()).filter(([, s]) => valid(s)).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
-  const face = (b, big) => `<span class="face${b.cat || b.uncle ? ' cat' : ''}${b.evil ? ' evil' : b.coach ? ' coach' : ''}${big ? ' big' : ''}"><img alt="" src="${b.uncle ? uncle(b.uncle) : b.cat ? cat(b.cat, b.evil) : P['w' + b.piece]}"></span>`;
+  const face = (b, big) => `<span class="face${b.cat || b.uncle ? ' cat' : ''}${b.evil ? ' evil' : b.coach ? ' coach' : ''}${big ? ' big' : ''}"><img alt="" src="${b.uncle ? uncle(b.uncle, b.evil) : b.cat ? cat(b.cat, b.evil) : P['w' + b.piece]}"></span>`;
 
   let sure = null; // the saved game whose Delete button was tapped once
   function load() {
     engine.cancel('play'); g = null; sure = null; const old = app.games();
     if (Array.isArray(old.moves)) { app.clear(); if (valid(old) && old.moves.length) app.save('p' + old.start, { ...old, at: old.start }); }
-    const id = app.current(), s = id && app.games()[id]; if (s && valid(s)) g = { ...s, id, stage: 'idle' }; draw();
+    const id = app.current(), s = id && app.games()[id]; if (s && valid(s)) g = { lives: LIVES, ...s, id, stage: 'idle' }; draw();
   }
   // A saved game carries on only when the player opens this view, so the engine isn't loaded for nothing.
   function show() {
@@ -32,7 +32,7 @@ export function initPlay(app) {
     if (!g.over && bot().coach && m && chess().turn() !== g.me && /mistake|blunder/.test(m.rate)) { g.stage = 'pause'; return draw(); }
     if (g.over) { g.stage = 'over'; return draw(); } next();
   }
-  function enter(x) { engine.cancel('play'); g = x; app.setCurrent(x.id); scrollTo(0, 0); }
+  function enter(x) { engine.cancel('play'); g = x; x.lives ??= LIVES; app.setCurrent(x.id); scrollTo(0, 0); }
   function start(id, me) { const t = Date.now(); enter({ id: 'p' + t, bot: id, me: me === 'r' ? (Math.random() < .5 ? 'w' : 'b') : me, moves: [], stage: 'you', over: null, start: t }); draw(); next(); }
   // Takes over from any position, against any opponent.
   function startFrom(fen, id, me, from) { const t = Date.now(); enter({ id: 'p' + t, fen, from, bot: id, me, moves: [], stage: 'idle', over: null, start: t }); draw(); }
@@ -40,7 +40,7 @@ export function initPlay(app) {
   function leave() { engine.cancel('play'); if (g.over) app.save(g.id, null); else store(); g = null; app.setCurrent(null); draw(); scrollTo(0, 0); }
   function drawSaved() {
     const L = list(), when = t => { const d = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`; };
-    $('psaved').innerHTML = L.length ? `<h3>Your unfinished games</h3>${L.map(([id, s]) => { const b = BOTS.find(b => b.id === s.bot); return `<div class="bot saved">${face(b)}<span><b>${b.name}</b><small>You play ${s.me === 'w' ? 'White' : 'Black'}. ${s.over ? 'Finished' : `Move ${Math.floor((s.moves.length + off(s)) / 2) + first(s)}`}, last played ${when(s.at || s.start)}.</small></span><div class="row"><button class="go" data-p="resume" data-id="${esc(id)}">${s.over ? 'See the result' : 'Continue'}</button><button class="bad" data-p="del" data-id="${esc(id)}">${sure === id ? 'Tap again to delete' : 'Delete'}</button></div></div>`; }).join('')}<h3 style="margin-top:22px">New game</h3>` : '';
+    $('psaved').innerHTML = L.length ? `<h3>Your unfinished games</h3>${L.map(([id, s]) => { const b = as(s.bot, s.evil); return `<div class="bot saved">${face(b)}<span><b>${b.name}</b><small>You play ${s.me === 'w' ? 'White' : 'Black'}. ${s.over ? 'Finished' : `Move ${Math.floor((s.moves.length + off(s)) / 2) + first(s)}`}, last played ${when(s.at || s.start)}.</small></span><div class="row"><button class="go" data-p="resume" data-id="${esc(id)}">${s.over ? 'See the result' : 'Continue'}</button><button class="bad" data-p="del" data-id="${esc(id)}">${sure === id ? 'Tap again to delete' : 'Delete'}</button></div></div>`; }).join('')}<h3 style="margin-top:22px">New game</h3>` : '';
   }
   function draw(line) {
     $('v-play').classList.toggle('pick', !g);
@@ -62,12 +62,13 @@ export function initPlay(app) {
   function drawPanel() {
     const b = bot(), mv = [...g.moves].reverse().find(m => m.rate), think = g.stage === 'bot' ? 'is thinking…' : g.stage === 'rate' ? 'Rating your move…' : g.stage === 'pause' ? '' : g.over ? '' : 'Your move.';
     let h = `<div class="vs">${face(b, 1)}<div><h2>${b.name}</h2><p class="dim">${b.level}${think ? `. ${g.stage === 'bot' ? `${b.name} ` : ''}${think}` : ''}</p></div></div>`;
+    if (!g.over) h += g.evil ? `<p class="bad"><b>Evil mode.</b> No lives left, no take-backs and no mercy.</p>` : `<p class="lives" role="img" aria-label="${g.lives} of ${LIVES} lives left">${[...Array(LIVES)].map((_, i) => `<span class="${i < g.lives ? '' : 'lost'}">♥</span>`).join('')}<span class="dim">${g.lives === 1 ? 'Last life. Use it and the evil side comes out.' : 'Each take-back costs a life.'}</span></p>`;
     if (g.err) h += `<p class="bad">${g.err}</p><div class="row"><button class="go" data-p="retry">Try again</button></div>`;
     if (g.over) h += summary();
     else {
       if (mv && g.stage !== 'rate') h += `<div class="rate ${mv.rate}" role="status"><b>${RATE[mv.rate]}: ${esc(mv.san)}</b>${mv.why && (b.coach || g.why) ? `<p>${b.coach && /mistake|blunder/.test(mv.rate) && ouch(b.style) ? ouch(b.style) + ' ' : ''}${esc(mv.why)}${mv.better ? ` Better was ${esc(mv.better)}.` : ''}${mv.plan ? ' ' + esc(mv.plan) : ''}</p>` : mv.plan ? `<p>${esc(mv.plan)}</p>` : ''}${mv.why && !b.coach && !g.why ? '<button data-p="why">Why?</button>' : ''}</div>`;
-      if (g.stage === 'pause') h += `<div class="row"><button class="go" data-p="takeback">Take it back</button><button data-p="playon">Play on</button><button data-p="leave">Save and leave</button></div>${mv.reply?.length ? app.lineHtml('p', 'What happens', chess().fen(), mv.reply) : ''}`;
-      else h += `${g.stage === 'you' && g.advice ? `<div class="advice">${g.advice.map(a => { const k = BOTS.find(b => b.id === a.by); return `<div>${face(k)}<p><b>${k.name}: ${esc(a.san)}</b><br>${esc(a.text)}</p></div>`; }).join('')}${g.advice.length === 1 ? '<button data-p="others">Ask the other coaches</button>' : ''}</div>` : ''}<div class="row">${b.style && g.stage === 'you' && !g.advice ? '<button class="go" data-p="advice">Ask for advice</button>' : ''}${b.coach && g.stage === 'you' && !g.advice ? `<button data-p="hint" ${g.hint ? 'disabled' : ''}>Hint</button>` : ''}${g.pre ? `<button class="go" data-p="unpre">Cancel premove</button>` : ''}<button data-p="resign">${g.sure ? 'Tap again to resign' : 'Resign'}</button><button data-p="leave">Save and leave</button></div>`;
+      if (g.stage === 'pause') h += `<div class="row"><button class="go" data-p="takeback">Take it back (1 life)</button><button data-p="playon">Play on</button><button data-p="leave">Save and leave</button></div>${mv.reply?.length ? app.lineHtml('p', 'What happens', chess().fen(), mv.reply) : ''}`;
+      else h += `${g.stage === 'you' && g.advice ? `<div class="advice">${g.advice.map(a => { const k = BOTS.find(b => b.id === a.by); return `<div>${face(k)}<p><b>${k.name}: ${esc(a.san)}</b><br>${esc(a.text)}</p></div>`; }).join('')}${g.advice.length === 1 ? '<button data-p="others">Ask the other coaches</button>' : ''}</div>` : ''}<div class="row">${b.style && g.stage === 'you' && !g.advice ? '<button class="go" data-p="advice">Ask for advice</button>' : ''}${b.coach && g.stage === 'you' && !g.advice ? `<button data-p="hint" ${g.hint ? 'disabled' : ''}>Hint</button>` : ''}${g.stage === 'you' && !g.evil && canUndo() ? '<button data-p="takeback">Take back (1 life)</button>' : ''}${g.pre ? `<button class="go" data-p="unpre">Cancel premove</button>` : ''}<button data-p="resign">${g.sure ? 'Tap again to resign' : 'Resign'}</button><button data-p="leave">Save and leave</button></div>`;
       h += moveList();
     }
     $('pp').innerHTML = h;
@@ -84,6 +85,12 @@ export function initPlay(app) {
   function ended(c) {
     if (c.isCheckmate()) return c.turn() === g.me ? `${bot().name} wins by checkmate.` : 'You win by checkmate!';
     if (c.isStalemate()) return 'Draw by stalemate.'; if (c.isThreefoldRepetition()) return 'Draw: the same position came up three times.'; if (c.isInsufficientMaterial()) return 'Draw: neither side can give mate.'; return c.isDraw() ? 'Draw: 50 moves without a capture or pawn move.' : null;
+  }
+  // Your last move, and the reply to it if there was one. Three of these a game; the third turns the opponent evil.
+  const canUndo = () => g.lives > 0 && g.moves.length > (chess().turn() === g.me ? 1 : 0);
+  function takeBack() {
+    if (!/you|pause/.test(g.stage) || !canUndo()) return; engine.cancel('play'); g.moves.length -= chess().turn() === g.me ? 2 : 1; g.lives--; g.pre = null; g.why = false;
+    if (!g.lives) { const was = bot().name; g.evil = true; app.toast(`That was your last life. ${bot().name === was ? `${was} shows no mercy now` : `${was} has turned evil`}!`); } store(); next();
   }
   // Moves the game on: finish it, let the bot play, or get ready to rate your next move.
   async function next() {
@@ -131,7 +138,7 @@ export function initPlay(app) {
   const acts = {
     start: () => { const id = document.querySelector('[name=bot]:checked')?.value || 'nora'; app.setLast(id); start(id, $('pcol').value); }, new: () => leave(), leave: () => { const n = g.moves.length; leave(); if (n) app.toast('Game saved. It is in your unfinished games.'); },
     resume: b => { const s = app.games()[b.dataset.id]; if (s && valid(s)) { enter({ ...s, id: b.dataset.id, stage: 'idle' }); draw(); show(); } }, del: b => { const id = b.dataset.id; if (sure !== id) sure = id; else { sure = null; app.save(id, null); app.toast('Game deleted.'); } drawSaved(); },
-    why: () => { g.why = true; drawPanel(); }, playon: () => next(), takeback: () => { g.moves.pop(); store(); next(); }, retry: () => next(),
+    why: () => { g.why = true; drawPanel(); }, playon: () => next(), takeback: takeBack, retry: () => next(),
     unpre: () => board.onCancel(),
     analyse: b => { app.setCoach(document.querySelector('[name=bot]:checked').value); app.open(b.dataset.id); }, othergame: () => { app.setCoach(document.querySelector('[name=bot]:checked').value); app.go('add'); },
     tab: b => { tab = b.dataset.t; const y = scrollY; drawPick(); scrollTo(0, y); if (tab === 'people') app.connect(); },
