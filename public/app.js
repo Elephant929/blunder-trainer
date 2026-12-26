@@ -17,17 +17,17 @@ function loadDeck() { cards = new Map(Object.entries(readKey(key('cards')))); ga
 // Reads the stored copy first, so another open tab's changes are kept.
 function save(kind, id, data) {
   const all = readKey(key(kind)); if (data) all[id] = data; else delete all[id];
-  let ok = true; try { localStorage.setItem(key(kind), JSON.stringify(all)); } catch { ok = false; warn('This browser is not letting the app save, so flashcards will be lost when you close it. A private window or full storage can cause this.'); }
+  let ok = true; try { localStorage.setItem(key(kind), JSON.stringify(all)); } catch { ok = false; warn('This browser is not letting the app save, so puzzles will be lost when you close it. A private window or full storage can cause this.'); }
   if (ok && signedIn()) { const st = state(norm(player)); (st.pending ||= {})[kind + '/' + id] = 1; setState(norm(player), st); syncSoon(); }
-  if (ok) loadDeck(); else { const m = { cards, games }[kind]; if (m) data ? m.set(id, data) : m.delete(id); else done.set(id, data); }
+  if (ok) loadDeck(); else { const m = { cards, games }[kind]; if (m) data ? m.set(id, data) : m.delete(id); else if (kind === 'done') done.set(id, data); }
   refresh(); if (kind === 'cards' && data) navigator.storage?.persist?.().catch(() => {}); return true;
 }
 addEventListener('storage', e => { if (e.key?.startsWith('bt:')) { loadDeck(); refresh(); } });
 function setPlayer(u) {
   u = u.trim().replace(/^@/, ''); if (norm(u) === norm(player)) { player = u; return; }
-  // Flashcards made before a name was entered move to the first name that has no deck.
-  if (!player && u && !Object.keys(readKey(key('cards', u))).length) for (const k of ['cards', 'games', 'done', 'play']) { const v = localStorage.getItem(key(k, '')); if (v) try { localStorage.setItem(key(k, u), v); localStorage.removeItem(key(k, '')); } catch {} }
-  game?.stop(); stopScan(true); sel.clear(); fresh.clear(); player = u; loadDeck(); syncNote = ''; tr = null; online = new Map(); months = []; stopReview(); $('review').hidden = true; $('import').hidden = false; game?.load(); if (view === 'play') game?.show();
+  // Puzzles made before a name was entered move to the first name that has no deck.
+  if (!player && u && !Object.keys(readKey(key('cards', u))).length) for (const k of ['cards', 'games', 'done', 'play', 'playing']) { const v = localStorage.getItem(key(k, '')); if (v) try { localStorage.setItem(key(k, u), v); localStorage.removeItem(key(k, '')); } catch {} }
+  queue = []; game?.stop(); stopScan(true); sel.clear(); fresh.clear(); player = u; loadDeck(); syncNote = ''; tr = null; online = new Map(); months = []; stopReview(); $('review').hidden = true; $('import').hidden = false; game?.load(); if (view === 'play') game?.show();
   try { localStorage.setItem('bt:last', u); } catch {}
 }
 
@@ -52,7 +52,7 @@ async function run() {
     now.since = r.seq; setState(p, now); go = r.more || Object.keys(now.pending || {}).length > 0;
     if (p === norm(player)) loadDeck();
   }
-  syncNote = 'All flashcards are saved online.';
+  syncNote = 'All puzzles are saved online.';
 }
 function drawSync() {
   const on = signedIn(); $('signbar').hidden = on; if (on) warn('');
@@ -60,7 +60,7 @@ function drawSync() {
 }
 const PIN_HELP = 'At least 6 letters or numbers. Don’t reuse a password from anywhere else.';
 function signin() {
-  const d = $('dlg'); d.dataset.id = ''; d.innerHTML = `<form id="sform"><h3>Open your online deck</h3><p>The same username and PIN open your flashcards in any browser. New here? Pick a PIN and your deck is created.</p><label for="suser">Chess.com username</label><input id="suser" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="40" required value="${esc(player)}"><label for="spin" style="margin-top:12px">PIN</label><input id="spin" type="password" autocomplete="current-password" minlength="6" maxlength="64" required><p class="dim" style="margin-top:6px">${PIN_HELP}</p><p id="serr" class="bad" role="alert"></p><div class="row"><button class="go" id="sgo">Continue</button><button type="button" data-a="closedlg">Cancel</button></div></form>`; if (!d.open) d.showModal(); (player ? $('spin') : $('suser')).focus();
+  const d = $('dlg'); d.dataset.id = ''; d.innerHTML = `<form id="sform"><h3>Open your online deck</h3><p>The same username and PIN open your puzzles in any browser. New here? Pick a PIN and your deck is created.</p><label for="suser">Chess.com username</label><input id="suser" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="40" required value="${esc(player)}"><label for="spin" style="margin-top:12px">PIN</label><input id="spin" type="password" autocomplete="current-password" minlength="6" maxlength="64" required><p class="dim" style="margin-top:6px">${PIN_HELP}</p><p id="serr" class="bad" role="alert"></p><div class="row"><button class="go" id="sgo">Continue</button><button type="button" data-a="closedlg">Cancel</button></div></form>`; if (!d.open) d.showModal(); (player ? $('spin') : $('suser')).focus();
 }
 let making = null;
 async function submitSign(create) {
@@ -70,13 +70,13 @@ async function submitSign(create) {
     const r = await call('login', { user: norm(u), key: await pinKey(norm(u), pin), create: !!create }); making = null;
     const changed = norm(u) !== norm(player); if (changed) setPlayer(u);
     // Fetch the online copy first, then add only what it lacks from this browser.
-    const mine = {}; for (const k of ['cards', 'games', 'done']) mine[k] = readKey(key(k));
+    const mine = {}; for (const k of ['cards', 'games', 'done', 'play']) mine[k] = readKey(key(k));
     setState(norm(u), { token: r.token, since: 0, pending: {} }); await syncing; await sync();
     const st = state(norm(u)); if (st.token) { let seen = await onlineIds(norm(u), st.token); for (const k in mine) for (const id in mine[k]) if (!seen.has(k + '/' + id)) { (st.pending ||= {})[k + '/' + id] = 1; } setState(norm(u), st); await sync(); }
-    $('dlg').close(); toast(r.created ? 'Your online deck is ready.' : `Signed in. ${cards.size} flashcard${cards.size === 1 ? '' : 's'} in your deck.`);
+    $('dlg').close(); toast(r.created ? 'Your online deck is ready.' : `Signed in. ${cards.size} puzzle${cards.size === 1 ? '' : 's'} in your deck.`);
     if (changed || !online.size) getGames(u); else refresh();
   } catch (e) {
-    if (e.code === 'no_deck') { making = { u, pin }; $('sform').innerHTML = `<h3>Create an online deck for ${esc(u)}?</h3><p>There isn’t one yet. If you expected your flashcards here, go back and check the username.</p><p>Your PIN is <b>${esc(pin)}</b>. Write it down: it can’t be recovered if every browser is signed out.</p><p id="serr" class="bad" role="alert"></p><div class="row"><button type="button" class="go" id="sgo" data-a="createdeck">Create deck</button><button type="button" data-a="signin">Go back</button></div>`; return; }
+    if (e.code === 'no_deck') { making = { u, pin }; $('sform').innerHTML = `<h3>Create an online deck for ${esc(u)}?</h3><p>There isn’t one yet. If you expected your puzzles here, go back and check the username.</p><p>Your PIN is <b>${esc(pin)}</b>. Write it down: it can’t be recovered if every browser is signed out.</p><p id="serr" class="bad" role="alert"></p><div class="row"><button type="button" class="go" id="sgo" data-a="createdeck">Create deck</button><button type="button" data-a="signin">Go back</button></div>`; return; }
     if ($('serr')) { $('serr').textContent = e.message; b.disabled = false; }
   }
 }
@@ -84,9 +84,9 @@ async function submitSign(create) {
 async function onlineIds(u, token) { const ids = new Set(); for (let since = 0, more = true; more;) { const r = await call('sync', { user: u, token, since }); r.items.forEach(i => ids.add(i.kind + '/' + i.id)); since = r.seq; more = r.more; } return ids; }
 function newpin() { const d = $('dlg'); d.dataset.id = ''; d.innerHTML = `<form id="pform"><h3>Change your PIN</h3><p>Other browsers will be signed out.</p><label for="npin">New PIN</label><input id="npin" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" minlength="6" maxlength="64" required><p class="dim" style="margin-top:6px">${PIN_HELP}</p><p id="serr" class="bad" role="alert"></p><div class="row"><button class="go">Change PIN</button><button type="button" data-a="closedlg">Cancel</button></div></form>`; d.showModal(); }
 async function signout() {
-  const p = norm(player); await sync(); const st = state(p); if (Object.keys(st.pending || {}).length) return toast('Some flashcards are not saved online yet. Connect to the internet, then sign out.');
+  const p = norm(player); await sync(); const st = state(p); if (Object.keys(st.pending || {}).length) return toast('Some puzzles are not saved online yet. Connect to the internet, then sign out.');
   try { await call('logout', { user: p, token: st.token }); } catch (e) { return toast(e.message); }
-  for (const k of ['cards', 'games', 'done', 'sync', 'play']) localStorage.removeItem(key(k)); loadDeck(); game.load(); tr = null; refresh(); toast('Signed out. Your deck is still online.');
+  for (const k of ['cards', 'games', 'done', 'sync', 'play', 'playing']) localStorage.removeItem(key(k)); loadDeck(); game.load(); tr = null; refresh(); toast('Signed out. Your deck is still online.');
 }
 document.addEventListener('submit', async e => {
   if (e.target.id === 'sform') { e.preventDefault(); submitSign(); }
@@ -148,7 +148,7 @@ async function refreshGames() {
 }
 const monthName = u => { const [y, m] = u.split('/').slice(-2); return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }); };
 
-/* ---------- scanning a few games for flashcards ---------- */
+/* ---------- scanning a few games for puzzles ---------- */
 const MAX_SCAN = 20, sel = new Set(), fresh = new Set(); let sc = null, scEnd = null, lock = null;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const scanKeep = v => { try { v ? localStorage.setItem(key('scan'), JSON.stringify(v)) : localStorage.removeItem(key('scan')); } catch {} };
@@ -169,7 +169,7 @@ async function startScan(ids, minor = $('minor').checked) {
     const g = allGames().find(x => x.id === me.ids[0]), k = me.n - me.ids.length, s = g && mine(g); let found = null;
     if (s) try {
       const pos = positions(g.pgn), opp = s === 'w' ? g.black : g.white, evals = [];
-      const say = (t, f) => drawScan(`Game ${k + 1} of ${me.n}, against ${opp}: ${t}. ${plural(me.added, 'flashcard')} added.`, (k + f) / me.n);
+      const say = (t, f) => drawScan(`Game ${k + 1} of ${me.n}, against ${opp}: ${t}. ${plural(me.added, 'puzzle')} added.`, (k + f) / me.n);
       const opt = { ms: 110, min: minor ? 10 : 20, tag: 'auto', live, evals, onMove: (i, n) => say(`move ${Math.ceil(i / 2) || 1} of ${Math.ceil((n - 1) / 2)}`, i / n * .8), onClose: (i, n) => say('checking the worst moves', .8 + .2 * i / n) };
       found = await findMistakes(pos, s, opt); if (!found && live()) found = await findMistakes(pos, s, opt);
       if (!live()) return;
@@ -178,9 +178,9 @@ async function startScan(ids, minor = $('minor').checked) {
     if (!live()) return; if (found) save('done', g.id, 2); else me.failed++;
     me.ids.shift(); scanKeep(me.ids.length ? { ids: me.ids, minor } : null);
   }
-  if (!live()) return; sc = null; lock?.release?.().catch(() => {}); scEnd = { text: `${me.added ? `Added ${plural(me.added, 'flashcard')} from ${plural(me.n, 'game')}.` : `No new flashcards from ${plural(me.n, 'game')}.`}${me.extra.length ? ` ${plural(me.extra.length, minor ? 'other mistake' : 'other blunder')} had only a few good moves to choose from.` : ''}${me.failed ? ` ${plural(me.failed, 'game')} could not be read.` : ''}`, go: me.added ? ['gotrain', 'Train'] : null, extra: me.extra }; refresh();
+  if (!live()) return; sc = null; lock?.release?.().catch(() => {}); scEnd = { text: `${me.added ? `Added ${plural(me.added, 'puzzle')} from ${plural(me.n, 'game')}.` : `No new puzzles from ${plural(me.n, 'game')}.`}${me.extra.length ? ` ${plural(me.extra.length, minor ? 'other mistake' : 'other blunder')} had only a few good moves to choose from.` : ''}${me.failed ? ` ${plural(me.failed, 'game')} could not be read.` : ''}`, go: me.added ? ['gotrain', 'Train'] : null, extra: me.extra }; refresh();
 }
-function stopScan(quiet) { const was = sc; sc = null; engine.cancel('auto'); lock?.release?.().catch(() => {}); if (quiet) { scEnd = null; return; } if (was) { scanKeep(null); scEnd = { text: `Scan stopped. ${plural(was.added, 'flashcard')} added.`, go: was.added ? ['gotrain', 'Train'] : null }; refresh(); } }
+function stopScan(quiet) { const was = sc; sc = null; engine.cancel('auto'); lock?.release?.().catch(() => {}); if (quiet) { scEnd = null; return; } if (was) { scanKeep(null); scEnd = { text: `Scan stopped. ${plural(was.added, 'puzzle')} added.`, go: was.added ? ['gotrain', 'Train'] : null }; refresh(); } }
 function offerResume() { const v = readKey(key('scan')); if (sc || !Array.isArray(v.ids) || !v.ids.length) return; scEnd = { text: `Your last scan was cut short with ${plural(v.ids.length, 'game')} left.`, go: ['resume', 'Continue'] }; drawScan(); }
 function makeCard(d, g, me, note, old) {
   const { ply, ...rest } = d; return JSON.parse(JSON.stringify({ ...rest, wrong: { uci: d.wrong.uci, san: d.wrong.san }, last: d.last || null, note, created: old?.created || Date.now(), srs: old?.srs || { due: Date.now(), ivl: 0, ease: 2.5, reps: 0, lapses: 0 }, game: g ? { id: g.id, opp: g.opp || (me === 'w' ? g.black : g.white), date: g.date, url: g.url, opening: g.opening } : {} }));
@@ -218,14 +218,16 @@ function route() {
 function refresh() {
   drawSync(); drawScan(); const n = eachDue().length; $('due').textContent = n; $('due').hidden = !n;
   if (view === 'deck') drawDeck();
+  if (view === 'play') game?.refresh();
   if (view === 'add') drawGames();
   if (view === 'train' && loaded && (!tr || tr.stage === 'idle')) nextCard();
 }
 
 /* ---------- train ---------- */
-let tr = null, noteT;
+let tr = null, noteT, queue = []; // queue: puzzles picked from the list, still to come
 const tb = new Board($('tb'), onTry);
 function nextCard(id, extra) {
+  if (!id) while (queue.length && !id) { const q = queue.shift(); if (cards.has(q)) id = q; }
   const due = eachDue(); let e = id ? [id, cards.get(id)] : due.find(([i]) => i !== tr?.id) || due[0];
   if (!e && extra) { const all = [...cards].filter(([i]) => i !== tr?.id || cards.size === 1); e = all[Math.floor(Math.random() * all.length)]; }
   if (!e?.[1]) return idle();
@@ -235,12 +237,12 @@ function idle() {
   tr = { stage: 'idle' };
   if (!cards.size) {
     const p = positions(SAMPLE); tb.set({ fen: p[9].fen, flip: true, last: p[9].uci, arrows: [['g4d1', RED]] });
-    $('tp').innerHTML = loaded ? `<h2>Turn your blunders into flashcards</h2><p>Bring in a game you lost your way in. The app finds the moves that cost you, and each one becomes a card: same position, your wrong move remembered, room for a note.</p><p class="dim">On the board: Black grabs the queen here and gets mated in two.</p><div class="row">${sc ? '' : unscanned().length ? '<button class="go" data-a="scan5">Scan my newest 5 games</button><button data-a="goadd">Choose games</button>' : '<button class="go" data-a="goadd">Bring in a game</button><button data-a="sample">Try a sample game</button>'}</div>` : '<p>Opening your deck…</p>';
+    $('tp').innerHTML = loaded ? `<h2>Turn your blunders into puzzles</h2><p>Bring in a game you lost your way in. The app finds the moves that cost you, and each one becomes a card: same position, your wrong move remembered, room for a note.</p><p class="dim">On the board: Black grabs the queen here and gets mated in two.</p><div class="row">${sc ? '' : unscanned().length ? '<button class="go" data-a="scan5">Scan my newest 5 games</button><button data-a="goadd">Choose games</button>' : '<button class="go" data-a="goadd">Bring in a game</button><button data-a="sample">Try a sample game</button>'}</div>` : '<p>Opening your deck…</p>';
     return;
   }
   const next = Math.min(...[...cards.values()].map(c => c.srs.due)), c = [...cards.values()].find(c => c.srs.due === next);
   tb.set({ fen: c.fen, flip: side(c.fen) === 'b' });
-  $('tp').innerHTML = `<h2>All caught up</h2><p>Your next flashcard is due in ${span(next - Date.now())}.</p><div class="row"><button class="go" data-a="extra">Practise anyway</button>${!sc && unscanned().length ? '<button data-a="scan5">Scan 5 more games</button>' : ''}</div>`;
+  $('tp').innerHTML = `<h2>All caught up</h2><p>Your next puzzle is due in ${span(next - Date.now())}.</p><div class="row"><button class="go" data-a="extra">Practise anyway</button><button data-a="puzzles">All my puzzles</button>${!sc && unscanned().length ? '<button data-a="scan5">Scan 5 more games</button>' : ''}</div>`;
 }
 const source = c => c.game ? `<p class="src">${c.game.opp ? 'Against ' + esc(c.game.opp) : 'From a position you added'}${c.game.date ? ', ' + esc(fmtDate(c.game.date)) : ''}${c.game.url ? `. <a href="${esc(c.game.url)}">See the game</a>` : ''}</p>` : '';
 // Older cards have no list of bad moves: only the move played counts, and the engine checks the rest.
@@ -248,7 +250,7 @@ const fallsFor = (c, uci) => c.wrong.uci === uci || !!c.bad?.some(m => m.uci ===
 const aim = c => c.want?.length ? c.want : c.best, names = l => esc(l.map(m => m.san).join(' or '));
 function ask() {
   const { c } = tr, s = side(c.fen), n = eachDue().length; tb.set({ fen: c.fen, flip: s === 'b', move: true, last: c.last, hint: tr.hint && c.wrong.uci.slice(0, 2) });
-  $('tp').innerHTML = `<h2>${c.few === false ? 'Find the way out' : 'Avoid the danger'}</h2><p><b>${sideName(s)} to move.</b> ${c.few === false ? 'Most moves lose ground here. Find one that holds.' : 'One tempting move goes wrong here. Spot it, then play something safe.'}</p>${tr.hint ? '<p>In the game, you went wrong with the highlighted piece.</p>' : ''}<div id="msg"></div><div class="row"><button data-a="hint" ${tr.hint ? 'disabled' : ''}>Hint</button><button data-a="reveal">Show the danger</button></div>${source(c)}${n > 1 && !tr.extra ? `<p class="dim">${n} flashcards due.</p>` : ''}`;
+  $('tp').innerHTML = `<h2>${c.few === false ? 'Find the way out' : 'Avoid the danger'}</h2><p><b>${sideName(s)} to move.</b> ${c.few === false ? 'Most moves lose ground here. Find one that holds.' : 'One tempting move goes wrong here. Spot it, then play something safe.'}</p>${tr.hint ? '<p>In the game, you went wrong with the highlighted piece.</p>' : ''}<div id="msg"></div><div class="row"><button data-a="hint" ${tr.hint ? 'disabled' : ''}>Hint</button><button data-a="reveal">Show the danger</button></div>${source(c)}${queue.length ? `<p class="dim">${queue.length} more after this one.</p>` : n > 1 && !tr.extra ? `<p class="dim">${n} puzzles due.</p>` : ''}`;
 }
 async function onTry(uci) {
   const { c } = tr, me = tr, p = play(c.fen, uci); if (!p || tr.stage !== 'ask') return;
@@ -274,7 +276,7 @@ function solve(uci, san) {
 ${lineHtml('w', 'The danger', c.fen, [c.wrong.uci, ...c.refute || []])}${lineHtml('b', c.want?.length ? 'You noted' : 'Strongest', c.fen, c.want?.length ? [c.want[0].uci] : c.pv?.length ? c.pv : [c.best[0].uci])}
 ${others.length ? `<p>Also bad here: ${esc(others.slice(0, 4).map(m => m.san).join(', '))}${others.length > 4 ? ` and ${others.length - 4} more` : ''}.</p>` : ''}${chance(c.wBest, c.wWrong).replace('Before', 'Best').replace('After', esc(c.wrong.san))}
 <label for="tnote">Your note</label><textarea id="tnote" rows="3" placeholder="What is the danger? How will you spot it next time?">${esc(c.note)}</textarea>
-${tr.extra ? '<div class="row"><button class="go" data-a="extra">Next flashcard</button></div>' : `<p style="margin:16px 0 0"><b>Did you see the danger before you moved?</b></p><div class="grade" style="margin-top:8px">${(tr.failed ? ['again', 'hard'] : ['again', 'hard', 'good', 'easy']).map(g => `<button ${g === mark ? 'class="go"' : ''} data-a="grade" data-g="${g}">${label[g]}<small>${span(sched(c.srs, g).due - Date.now())}</small></button>`).join('')}</div>`}${source(c)}`;
+${tr.extra ? '<div class="row"><button class="go" data-a="extra">Next puzzle</button></div>' : `<p style="margin:16px 0 0"><b>Did you see the danger before you moved?</b></p><div class="grade" style="margin-top:8px">${(tr.failed ? ['again', 'hard'] : ['again', 'hard', 'good', 'easy']).map(g => `<button ${g === mark ? 'class="go"' : ''} data-a="grade" data-g="${g}">${label[g]}<small>${span(sched(c.srs, g).due - Date.now())}</small></button>`).join('')}</div>`}${source(c)}`;
 }
 function sched(s, g) {
   let { ivl = 0, ease = 2.5, reps = 0, lapses = 0 } = s;
@@ -363,7 +365,7 @@ function drawEdit() {
 <p class="chips"><b>Better move</b>${chips(d.want?.length ? d.want : d.best, d.want?.length ? 'want' : '')}<button data-a="addwant">${d.want?.length ? 'Add another' : 'Choose my own'}</button></p>
 <p class="chips"><b>Moves to avoid</b>${chips([...d.bad].slice(0, 4), 'bad')}${d.bad.length > 4 ? `<span>and ${d.bad.length - 4} more</span>` : ''}<button data-a="addbad">Add another</button></p>
 <p class="dim">${`${nl - d.bad.length} of ${nl} moves are safe here. ${d.few ? 'Training accepts any of them.' : 'Training will ask you to find one.'}`}</p>
-<label for="dnote">Your comment</label><textarea id="dnote" rows="3" placeholder="Why is it a mistake? What is the better idea?">${esc(rv.note ?? old?.note ?? '')}</textarea><div class="row"><button class="go" data-a="keep">${old ? 'Update flashcard' : 'Add to training'}</button>${g ? '<button data-a="dropdraft">Back to the game</button>' : '<button data-a="redo">Choose another move</button>'}</div>`;
+<label for="dnote">Your comment</label><textarea id="dnote" rows="3" placeholder="Why is it a mistake? What is the better idea?">${esc(rv.note ?? old?.note ?? '')}</textarea><div class="row"><button class="go" data-a="keep">${old ? 'Update puzzle' : 'Add to training'}</button>${g ? '<button data-a="dropdraft">Back to the game</button>' : '<button data-a="redo">Choose another move</button>'}</div>`;
   }
   const i = g ? nearMove() : null; e.innerHTML = i == null ? '' : `<div class="row"><button class="go" data-a="manual">${esc(num(pos[i].fen, pos[i + 1].san))} was a mistake</button></div><p class="dim">Adds this position to your training, with your own comment and better move.</p>`;
 }
@@ -385,7 +387,7 @@ function onReviewMove(uci, san) {
 }
 async function keep() {
   const { d, g, me } = rv, id = cardId(d), old = cards.get(id), c = makeCard(d, g, me, $('dnote').value.trim(), old); rv.note = null;
-  if (await save('cards', id, c)) { toast(old ? 'Flashcard updated.' : 'Added to your training.', 'Train', () => location.hash = 'train'); if (rv) { if (g) { rv.d = null; } drawEdit(); drawReview(); drawList(); } }
+  if (await save('cards', id, c)) { toast(old ? 'Puzzle updated.' : 'Added to your training.', 'Train', () => location.hash = 'train'); if (rv) { if (g) { rv.d = null; } drawEdit(); drawReview(); drawList(); } }
 }
 function step(to) { if (!rv?.g) return; rv.ply = Math.max(0, Math.min(rv.pos.length - 1, to)); rv.d = rv.mode = rv.note = null; engine.cancel('edit'); drawEdit(); drawReview(); drawList(); }
 function pick(f) { engine.cancel('edit'); rv.ply = f.ply; rv.mode = rv.note = null; rv.d = withSaved(f); drawEdit(); drawReview(); drawList(); scrollTo({ top: 0, behavior: 'smooth' }); }
@@ -400,20 +402,24 @@ function graph() {
 
 /* ---------- deck ---------- */
 let deckN = 48;
-function drawDeck() {
+function deckList() {
   const q = $('q').value.toLowerCase(), f = $('flt').value;
-  const L = [...cards].filter(([, c]) => (f === 'all' || f === 'due' && isDue(c) || f === 'hard' && c.srs.lapses > 1 || f === 'note' && c.note) && (!q || [c.note, c.game?.opp, c.game?.opening, c.wrong.san, ...c.best.map(b => b.san)].join(' ').toLowerCase().includes(q))).sort((a, b) => b[1].created - a[1].created);
-  $('cards').innerHTML = L.slice(0, deckN).map(([id, c]) => `<button class="card" data-a="detail" data-id="${esc(id)}">${mini(c.fen, side(c.fen) === 'b')}<b>${esc(num(c.fen, c.wrong.san))}</b><small>${esc(c.note || (c.game?.opp ? 'vs ' + c.game.opp : 'No note'))}</small><small>${isDue(c) ? 'Due now' : 'Due in ' + span(c.srs.due - Date.now())}</small></button>`).join('') || `<p>${cards.size ? 'No flashcards match.' : loaded ? 'No flashcards yet. Bring in a game to make your first one.' : 'Opening your deck…'}</p>`;
+  return [...cards].filter(([, c]) => (f === 'all' || f === 'due' && isDue(c) || f === 'new' && !c.srs.reps || f === 'hard' && c.srs.lapses > 1 || f === 'note' && c.note) && (!q || [c.note, c.game?.opp, c.game?.opening, c.wrong.san, ...c.best.map(b => b.san)].join(' ').toLowerCase().includes(q))).sort((a, b) => b[1].created - a[1].created);
+}
+// Tapping a puzzle plays it, so the list doesn't give the answer away.
+function drawDeck() {
+  const L = deckList(); $('playall').hidden = !L.length; $('playall').textContent = L.length === cards.size ? `Play all ${L.length}` : `Play these ${L.length}`;
+  $('cards').innerHTML = L.slice(0, deckN).map(([id, c]) => `<div><button class="card" data-a="playcard" data-id="${esc(id)}">${mini(c.fen, side(c.fen) === 'b')}<b>${sideName(side(c.fen))} to move</b><small>${c.game?.opp ? 'vs ' + esc(c.game.opp) : 'Your own position'}</small><small>${!c.srs.reps ? 'Not tried yet' : isDue(c) ? 'Due now' : 'Due in ' + span(c.srs.due - Date.now())}</small></button><button class="info" data-a="detail" data-id="${esc(id)}">Answer and note</button></div>`).join('') || (cards.size ? '<p>No puzzles match.</p>' : `<div class="none"><p>No puzzles in this browser yet. ${signedIn() ? 'Scan some of your games to make them.' : 'If you already made some in another browser, sign in to get them. Or scan some of your games to make them.'}</p><div class="row">${signedIn() ? '' : '<button class="go" data-a="signdeck">Sign in</button>'}<button data-a="goadd">Scan my games</button></div></div>`);
   if (L.length > deckN) $('cards').insertAdjacentHTML('beforeend', '<button data-a="moredeck">Show more</button>');
 }
 function detail(id) {
   const c = cards.get(id), d = $('dlg'); if (!c) return; d.dataset.id = id;
-  d.innerHTML = `${mini(c.fen, side(c.fen) === 'b')}<h3>You played ${esc(num(c.fen, c.wrong.san))}</h3><p>Better: ${names(aim(c))}.${c.bad?.length > 1 ? ` Avoid: ${esc(c.bad.slice(0, 4).map(m => m.san).join(', '))}.` : ''} ${c.srs.reps ? `Practised ${c.srs.reps} time${c.srs.reps > 1 ? 's' : ''}, missed ${c.srs.lapses}.` : 'Not practised yet.'}</p>${source(c)}<label for="enote">Your note</label><textarea id="enote" rows="4">${esc(c.note)}</textarea><div class="row"><button class="go" data-a="dsave">Done</button><button data-a="dplay">Practise this</button><button data-a="ddel" class="bad">Delete</button></div>`; d.showModal();
+  d.innerHTML = `${mini(c.fen, side(c.fen) === 'b')}<h3>You played ${esc(num(c.fen, c.wrong.san))}</h3><p>Better: ${names(aim(c))}.${c.bad?.length > 1 ? ` Avoid: ${esc(c.bad.slice(0, 4).map(m => m.san).join(', '))}.` : ''} ${c.srs.reps ? `Practised ${c.srs.reps} time${c.srs.reps > 1 ? 's' : ''}, missed ${c.srs.lapses}.` : 'Not practised yet.'}</p>${source(c)}<label for="enote">Your note</label><textarea id="enote" rows="4">${esc(c.note)}</textarea><div class="row"><button class="go" data-a="dsave">Done</button><button data-a="dplay">Play it</button><button data-a="ddel" class="bad">Delete</button></div>`; d.showModal();
 }
 async function saveDetail() { const id = $('dlg').dataset.id, c = cards.get(id), t = $('enote'); if (c && t && t.value.trim() !== (c.note || '')) await save('cards', id, { ...c, note: t.value.trim() }); }
 
 function backup() {
-  if (!cards.size) return toast('There are no flashcards to back up yet.');
+  if (!cards.size) return toast('There are no puzzles to back up yet.');
   const n = new Date(), a = document.createElement('a'), day = [n.getFullYear(), n.getMonth() + 1, n.getDate()].map(x => String(x).padStart(2, '0')).join('-');
   a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'blunder-trainer', version: 1, player, cards: Object.fromEntries(cards) })], { type: 'application/json' }));
   a.download = `blunder-trainer-${norm(player) || 'deck'}-${day}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
@@ -425,7 +431,7 @@ function restore(text) {
   for (const [id, c] of Object.entries(d.cards)) { if (!/^c-\w+$/.test(id) || !validCard(c)) { bad++; continue; } if (!all[id] || (c.srs.reps || 0) > (all[id].srs.reps || 0)) { all[id] = c; n++; add.push(id); } }
   try { localStorage.setItem(key('cards'), JSON.stringify(all)); } catch { return toast('This browser has no room to load that backup.'); }
   if (signedIn()) { const st = state(norm(player)); for (const id of add) (st.pending ||= {})['cards/' + id] = 1; setState(norm(player), st); syncSoon(); }
-  loadDeck(); refresh(); toast(`${n} flashcard${n === 1 ? '' : 's'} loaded${bad ? `, ${bad} could not be read` : ''}.`);
+  loadDeck(); refresh(); toast(`${n} puzzle${n === 1 ? '' : 's'} loaded${bad ? `, ${bad} could not be read` : ''}.`);
 }
 
 /* ---------- events ---------- */
@@ -436,17 +442,19 @@ const acts = {
   manual: () => { const i = nearMove(), p = rv.pos[i], n = rv.pos[i + 1]; draft(p.fen, { uci: n.uci, san: n.san, fen: n.fen }, { ply: i, last: p.uci || null }); },
   addwant: () => { rv.mode = 'want'; drawEdit(); drawReview(); scrollTo({ top: 0, behavior: 'smooth' }); }, addbad: () => { rv.mode = 'bad'; drawEdit(); drawReview(); scrollTo({ top: 0, behavior: 'smooth' }); }, cancelmode: () => { rv.mode = null; drawEdit(); drawReview(); }, dropdraft: () => step(rv.ply),
   unchip: b => { const k = b.dataset.k; rv.d = { ...rv.d, [k]: rv.d[k].filter((_, i) => i !== +b.dataset.i) }; recount(rv.d); drawEdit(); drawReview(); },
-  addextra: () => { const x = scEnd.extra; for (const [id, c] of x) save('cards', id, c); scEnd = { text: `Added ${plural(x.length, 'more flashcard')}. For these, you find one of the few moves that hold.`, go: ['gotrain', 'Train'] }; refresh(); },
+  addextra: () => { const x = scEnd.extra; for (const [id, c] of x) save('cards', id, c); scEnd = { text: `Added ${plural(x.length, 'more puzzle')}. For these, you find one of the few moves that hold.`, go: ['gotrain', 'Train'] }; refresh(); },
   refreshgames: refreshGames, scgo: () => { const ids = [...sel]; startScan(ids.length ? ids : unscanned().slice(0, +$('scn').value).map(g => g.id)); }, scclear: () => { sel.clear(); drawGames(); drawScan(); }, scan5: () => startScan(unscanned().slice(0, 5).map(g => g.id)), stopscan: () => stopScan(), hidescan: () => { scEnd = null; scanKeep(null); drawScan(); }, gotrain: () => { scEnd = null; location.hash = 'train'; drawScan(); if (view === 'train') nextCard(); }, resume: () => { const v = readKey(key('scan')); startScan(v.ids || [], !!v.minor); },
   redo: () => { rv.d = null; rv.mode = 'wrong'; drawEdit(); drawReview(); }, keep,
   hint: () => { tr.hint = true; tr.failed = true; if (tr.stage === 'ask') ask(); }, reveal: () => { tr.failed = true; engine.cancel('try'); solve(); }, retry: () => { tr.stage = 'ask'; ask(); },
   grade: async b => { const id = tr.id; await flushNote(); const c = cards.get(id); if (!c) return nextCard(); if (await save('cards', id, { ...c, srs: sched(c.srs, b.dataset.g) })) { nextCard(); scrollTo(0, 0); } },
+  puzzles: () => location.hash = 'deck', signdeck: signin, playcard: b => { flushNote(); const L = deckList().map(([id]) => id), i = L.indexOf(b.dataset.id); queue = L.slice(i + 1); location.hash = 'train'; nextCard(b.dataset.id); scrollTo(0, 0); },
+  playall: () => { flushNote(); queue = deckList().map(([id]) => id); location.hash = 'train'; nextCard(); scrollTo(0, 0); },
   extra: () => { flushNote(); nextCard(null, true); scrollTo(0, 0); },
   ply: b => $('v-play').contains(b) ? showPly(b, game.board, game.flip()) : $('review').contains(b) ? showPly(b, rb, rv.me === 'b') : showPly(b, tb, side(tr.c.fen) === 'b'),
   older: async () => { const run = fetching; try { await older(run, 60); } catch (e) { $('ustat').className = 'bad'; $('ustat').textContent = e.message; } }, backup, signin, newpin, signout, createdeck: () => submitSign(true), closedlg: () => $('dlg').close(), restore: () => $('bfile').click(),
   detail: b => detail(b.dataset.id), moredeck: () => { deckN += 48; drawDeck(); }, dsave: async () => { await saveDetail(); $('dlg').close(); },
-  dplay: async () => { const id = $('dlg').dataset.id; await saveDetail(); $('dlg').close(); location.hash = 'train'; nextCard(id); },
-  ddel: async () => { const id = $('dlg').dataset.id, c = cards.get(id); $('dlg').close(); if (await save('cards', id, null)) { if (tr?.id === id) tr = null; toast('Flashcard deleted.', 'Undo', () => save('cards', id, c)); } }
+  dplay: async () => { const id = $('dlg').dataset.id; await saveDetail(); $('dlg').close(); queue = []; location.hash = 'train'; nextCard(id); },
+  ddel: async () => { const id = $('dlg').dataset.id, c = cards.get(id); $('dlg').close(); if (await save('cards', id, null)) { if (tr?.id === id) tr = null; toast('Puzzle deleted.', 'Undo', () => save('cards', id, c)); } }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) acts[b.dataset.a](b); });
 $('paste').addEventListener('paste', () => setTimeout(() => load($('paste').value)));
@@ -468,7 +476,7 @@ setInterval(() => { if (tr?.stage === 'idle' && document.visibilityState === 'vi
 /* ---------- play ---------- */
 let game = null;
 const setPref = (k, v) => { try { localStorage.setItem('bt-set:' + k, v); } catch {} }, getPref = k => { try { return localStorage.getItem('bt-set:' + k); } catch { return null; } };
-game = initPlay({ esc, toast, key: k => key(k), player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
+game = initPlay({ esc, toast, games: () => readKey(key('play')), save: (id, d) => save('play', id, d), clear: () => localStorage.removeItem(key('play')), current: () => readKey(key('playing')).id, setCurrent: id => { try { localStorage.setItem(key('playing'), JSON.stringify({ id })); } catch {} }, player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
   saveCard: (d, g, me) => { const id = cardId(d), old = cards.get(id); save('cards', id, makeCard(withSaved(d), g, me, old?.note || '', old)); },
   review: (pgn, me) => { openGame(head(pgn)); if (rv && rv.me !== me) { rv.me = me; drawHead(); drawEdit(); drawReview(); scan(); } } });
 

@@ -3,15 +3,22 @@ import { Chess } from './chess.js';
 import { engine, winPct } from './engine.js';
 // spread: how readily it plays a worse move. cap: the most winning chances it gives away in one move, in points. mate: how often it sees a short mate.
 export const BOTS = [
+  // Tuned so that 250 points between two of them, or between Maisey and the engine's own 1320 setting, means about 4 wins in 5.
+  { id: 'kamilla', name: 'Kamilla', cat: 'kamilla', level: 'Rated 250', rated: true, about: 'Moves fast and hopes for the best.', spread: 18.5, cap: 57, mate: .35 },
+  { id: 'chloe', name: 'Chloe', cat: 'chloe', level: 'Rated 500', rated: true, about: 'Loves a capture, even a bad one.', spread: 13, cap: 44, mate: .5 },
+  { id: 'ginger1', name: 'Ginger', cat: 'ginger', level: 'Rated 750', rated: true, about: 'Has a plan, then gets distracted.', spread: 9.3, cap: 35, mate: .68 },
+  { id: 'maisey1', name: 'Maisey', cat: 'maisey', level: 'Rated 1000', rated: true, about: 'Careful, with a mistake or two in every game.', spread: 7, cap: 28, mate: .8 },
   { id: 'pip', name: 'Pip', piece: 'p', level: 'Beginner', about: 'Just learned the rules. Often leaves pieces hanging.', spread: 22, cap: 60, mate: .35 },
   { id: 'nora', name: 'Nora', piece: 'n', level: 'Casual', about: 'Knows the basics, but misses simple threats.', spread: 11, cap: 40, mate: .6 },
   { id: 'bram', name: 'Bram', piece: 'b', level: 'Improver', about: 'Plays sensibly and slips a few times a game.', spread: 6, cap: 26, mate: .85 },
   { id: 'rosa', name: 'Rosa', piece: 'r', level: 'Club player', about: 'Solid. Makes small errors, rarely big ones.', spread: 4.4, cap: 20, mate: 1 },
-  // These two use Stockfish's own rating limit instead.
-  { id: 'maisey', name: 'Evil Maisey', piece: 'q', level: 'Rated 1999', evil: true, elo: 1999, about: 'She waits for one loose piece, then she pounces.' },
-  { id: 'ginger', name: 'Evil Ginger', piece: 'k', level: 'Rated 2000', evil: true, elo: 2000, about: 'He is one point better than Maisey and never lets her forget it.' },
-  { id: 'mo', name: 'Coach Mo', piece: 'k', level: 'Easy game', coach: true, about: 'Stops you after a mistake, explains it and lets you take it back.', spread: 14, cap: 45, mate: .5 },
-  { id: 'vera', name: 'Coach Vera', piece: 'q', level: 'Harder game', coach: true, about: 'Coaches the same way, but plays a tighter game.', spread: 5.5, cap: 23, mate: .9 }
+  // The coaches use Stockfish's own rating limit instead. style picks how they advise, in coaches.js.
+  { id: 'ginger', name: 'Evil Ginger', cat: 'ginger', style: 'ginger', level: 'Rated 2000', evil: true, coach: true, elo: 2000, about: 'All attack. He recommends checks, captures and going for the king.' },
+  { id: 'maisey', name: 'Evil Maisey', cat: 'maisey', style: 'maisey', level: 'Rated 1999', evil: true, coach: true, elo: 1999, about: 'Sneaky. She recommends quiet moves that go after a loose piece.' },
+  { id: 'ged', name: 'Uncle Ged', piece: 'k', style: 'ged', level: 'Rated 1900', coach: true, elo: 1900, about: 'Calm. He recommends moves that improve your position and put pressure on their pieces.' },
+  // Retired, kept so that games saved against them still open.
+  { id: 'mo', name: 'Coach Mo', piece: 'k', level: 'Easy game', coach: true, retired: true, spread: 14, cap: 45, mate: .5 },
+  { id: 'vera', name: 'Coach Vera', piece: 'q', level: 'Harder game', coach: true, retired: true, spread: 5.5, cap: 23, mate: .9 }
 ];
 export function choose(bot, lines, rnd = Math.random) {
   const l = lines.filter(Boolean), top = l[0], w = winPct(top);

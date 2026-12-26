@@ -4,6 +4,8 @@ import { Board } from './board.js';
 import P from './pieces.js';
 import { engine, winPct } from './engine.js';
 import { play, side, evalAt, analyse } from './analysis.js';
+import { advise, ouch } from './coaches.js';
+import { cat } from './cats.js';
 import { BOTS, botMove } from './bots.js';
 const RATE = { best: 'Best move', good: 'Good move', slip: 'Small slip', mistake: 'Mistake', blunder: 'Blunder' }, NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
 const $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -13,27 +15,44 @@ export function initPlay(app) {
   const { esc } = app; let g = null; // {bot, me, moves:[{uci,san,rate,better,why}], stage, over}
   const board = new Board($('pb'), onMove), chess = () => { const c = new Chess(); for (const m of g.moves) c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); return c; };
   const bot = () => BOTS.find(b => b.id === g.bot), live = x => g === x, mineCount = r => g.moves.filter(m => m.rate === r).length;
-  const store = () => { try { g ? localStorage.setItem(app.key('play'), JSON.stringify({ bot: g.bot, me: g.me, moves: g.moves, over: g.over, start: g.start })) : localStorage.removeItem(app.key('play')); } catch {} };
-  const face = (b, big) => `<span class="face${b.coach ? ' coach' : b.evil ? ' evil' : ''}${big ? ' big' : ''}"><img alt="" src="${P[(b.evil ? 'b' : 'w') + b.piece]}"></span>`;
+  // Explanations are kept for the last move only, so a long game stays small.
+  const store = () => { if (g.moves.length) app.save(g.id, { bot: g.bot, me: g.me, over: g.over, start: g.start, at: Date.now(), moves: g.moves.map((m, i) => i < g.moves.length - 2 ? { uci: m.uci, san: m.san, rate: m.rate, saved: m.saved } : m) }); };
+  const valid = s => { try { if (!BOTS.some(b => b.id === s.bot) || !/^[wb]$/.test(s.me) || !s.moves.every(m => !m.rate || RATE[m.rate])) return false; const c = new Chess(); for (const m of s.moves) c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); return true; } catch { return false; } };
+  const list = () => Object.entries(app.games()).filter(([, s]) => valid(s)).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
+  const face = (b, big) => `<span class="face${b.cat ? ' cat' : ''}${b.evil ? ' evil' : b.coach ? ' coach' : ''}${big ? ' big' : ''}"><img alt="" src="${b.cat ? cat(b.cat, b.evil) : P['w' + b.piece]}"></span>`;
 
+  let sure = null; // the saved game whose Delete button was tapped once
   function load() {
-    engine.cancel('play'); g = null; let s; try { s = JSON.parse(localStorage.getItem(app.key('play'))); } catch {}
-    try { if (s && BOTS.some(b => b.id === s.bot) && /^[wb]$/.test(s.me)) { g = { ...s, stage: s.over ? 'over' : 'idle' }; chess(); } } catch { g = null; }
-    draw();
+    engine.cancel('play'); g = null; sure = null; const old = app.games();
+    if (Array.isArray(old.moves)) { app.clear(); if (valid(old) && old.moves.length) app.save('p' + old.start, { ...old, at: old.start }); }
+    const id = app.current(), s = id && app.games()[id]; if (s && valid(s)) g = { ...s, id, stage: 'idle' }; draw();
   }
   // A saved game carries on only when the player opens this view, so the engine isn't loaded for nothing.
-  const show = () => { if (g?.stage === 'idle') next(); };
-  function start(id, me) { engine.cancel('play'); g = { bot: id, me: me === 'r' ? (Math.random() < .5 ? 'w' : 'b') : me, moves: [], stage: 'you', over: null, start: Date.now() }; store(); draw(); scrollTo(0, 0); next(); }
+  function show() {
+    if (g?.stage !== 'idle') return; const m = g.moves.at(-1);
+    if (!g.over && bot().coach && m && g.moves.length % 2 === (g.me === 'w' ? 1 : 0) && /mistake|blunder/.test(m.rate)) { g.stage = 'pause'; return draw(); }
+    if (g.over) { g.stage = 'over'; return draw(); } next();
+  }
+  function enter(x) { engine.cancel('play'); g = x; app.setCurrent(x.id); scrollTo(0, 0); }
+  function start(id, me) { const t = Date.now(); enter({ id: 'p' + t, bot: id, me: me === 'r' ? (Math.random() < .5 ? 'w' : 'b') : me, moves: [], stage: 'you', over: null, start: t }); draw(); next(); }
+  function leave() { engine.cancel('play'); if (g.over) app.save(g.id, null); else store(); g = null; app.setCurrent(null); draw(); scrollTo(0, 0); }
+  function drawSaved() {
+    const L = list(), when = t => { const d = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`; };
+    $('psaved').innerHTML = L.length ? `<h3>Your unfinished games</h3>${L.map(([id, s]) => { const b = BOTS.find(b => b.id === s.bot); return `<div class="bot saved">${face(b)}<span><b>${b.name}</b><small>You play ${s.me === 'w' ? 'White' : 'Black'}. ${s.over ? 'Finished' : `Move ${Math.floor(s.moves.length / 2) + 1}`}, last played ${when(s.at || s.start)}.</small></span><div class="row"><button class="go" data-p="resume" data-id="${esc(id)}">${s.over ? 'See the result' : 'Continue'}</button><button class="bad" data-p="del" data-id="${esc(id)}">${sure === id ? 'Tap again to delete' : 'Delete'}</button></div></div>`; }).join('')}<h3 style="margin-top:22px">New game</h3>` : '';
+  }
   function draw(line) {
     $('v-play').classList.toggle('pick', !g);
     if (!g) { board.set({ fen: new Chess().fen(), flip: false }); return drawPick(); }
     const c = chess(), last = g.moves.at(-1);
-    board.set({ fen: c.fen(), flip: g.me === 'b', last: last?.uci, move: g.stage === 'you' && !g.over && c.turn() === g.me, hint: g.hint });
+    board.set({ fen: c.fen(), flip: g.me === 'b', last: last?.uci, move: g.stage === 'you' && !g.over && c.turn() === g.me, hint: g.hint, arrows: g.stage === 'you' && g.advice ? [[g.advice[0].uci, '#0b8a5d']] : [] });
     drawPanel();
   }
+  let tab = null; // 'bots' or 'coaches'
   function drawPick() {
-    const card = b => `<label class="bot"><input type="radio" name="bot" value="${b.id}" ${b.id === (app.last() || 'nora') ? 'checked' : ''}>${face(b)}<span><b>${b.name}</b><small>${b.level}</small><small>${b.about}</small></span></label>`;
-    $('pp').innerHTML = `<h2>Play a game</h2><p>Each move you make is rated straight away.</p><h3>Bots</h3>${BOTS.filter(b => !b.coach && !b.evil).map(card).join('')}<h3 style="margin-top:18px">Evil bots</h3>${BOTS.filter(b => b.evil).map(card).join('')}<h3 style="margin-top:18px">Coaches</h3>${BOTS.filter(b => b.coach).map(card).join('')}<div class="row"><select id="pcol" aria-label="Your colour"><option value="w">I play White</option><option value="b">I play Black</option><option value="r">Random colour</option></select><button class="go" data-p="start">Start game</button></div>`;
+    const last = BOTS.find(b => b.id === app.last() && !b.retired); tab ||= last?.coach ? 'coaches' : 'bots';
+    const L = BOTS.filter(b => !b.retired && !!b.coach === (tab === 'coaches')), on = (L.find(b => b === last) || L.find(b => b.id === 'nora') || L[0]).id;
+    const card = b => `<label class="bot"><input type="radio" name="bot" value="${b.id}" ${b.id === on ? 'checked' : ''}>${face(b)}<span><b>${b.name}</b><small>${b.level}</small><small>${b.about}</small></span></label>`, pick = (t, label, small) => `<button data-p="tab" data-t="${t}" aria-pressed="${tab === t}">${label}<small>${small}</small></button>`;
+    $('pp').innerHTML = `<h2>Play a game</h2><div id="psaved"></div><div class="modes">${pick('bots', 'Play against bots', 'From beginner to club player')}${pick('coaches', 'Play against coaches', 'Strong, with advice as you play')}</div><p>${tab === 'bots' ? 'Each move you make is rated straight away.' : 'Each move is rated. After a mistake, your coach explains it and lets you take it back. Ask for advice on any move.'}</p>${L.map(card).join('')}<div class="row startbar"><select id="pcol" aria-label="Your colour"><option value="w">I play White</option><option value="b">I play Black</option><option value="r">Random colour</option></select><button class="go" data-p="start">Start game</button></div>`; drawSaved();
   }
   function drawPanel() {
     const b = bot(), mv = [...g.moves].reverse().find(m => m.rate), think = g.stage === 'bot' ? 'is thinking…' : g.stage === 'rate' ? 'Rating your move…' : g.stage === 'pause' ? '' : g.over ? '' : 'Your move.';
@@ -41,9 +60,9 @@ export function initPlay(app) {
     if (g.err) h += `<p class="bad">${g.err}</p><div class="row"><button class="go" data-p="retry">Try again</button></div>`;
     if (g.over) h += summary();
     else {
-      if (mv && g.stage !== 'rate') h += `<div class="rate ${mv.rate}" role="status"><b>${RATE[mv.rate]}: ${esc(mv.san)}</b>${mv.why && (b.coach || g.why) ? `<p>${esc(mv.why)}${mv.better ? ` Better was ${esc(mv.better)}.` : ''}</p>` : ''}${mv.why && !b.coach && !g.why ? '<button data-p="why">Why?</button>' : ''}</div>`;
-      if (g.stage === 'pause') h += `<div class="row"><button class="go" data-p="takeback">Take it back</button><button data-p="playon">Play on</button></div>${mv.reply?.length ? app.lineHtml('p', 'What happens', chess().fen(), mv.reply) : ''}`;
-      else h += `<div class="row">${b.coach && g.stage === 'you' ? `<button data-p="hint" ${g.hint ? 'disabled' : ''}>Hint</button>` : ''}<button data-p="resign">${g.sure ? 'Tap again to resign' : 'Resign'}</button></div>`;
+      if (mv && g.stage !== 'rate') h += `<div class="rate ${mv.rate}" role="status"><b>${RATE[mv.rate]}: ${esc(mv.san)}</b>${mv.why && (b.coach || g.why) ? `<p>${b.coach && /mistake|blunder/.test(mv.rate) && ouch(b.style) ? ouch(b.style) + ' ' : ''}${esc(mv.why)}${mv.better ? ` Better was ${esc(mv.better)}.` : ''}</p>` : ''}${mv.why && !b.coach && !g.why ? '<button data-p="why">Why?</button>' : ''}</div>`;
+      if (g.stage === 'pause') h += `<div class="row"><button class="go" data-p="takeback">Take it back</button><button data-p="playon">Play on</button><button data-p="leave">Save and leave</button></div>${mv.reply?.length ? app.lineHtml('p', 'What happens', chess().fen(), mv.reply) : ''}`;
+      else h += `${g.stage === 'you' && g.advice ? `<div class="advice">${g.advice.map(a => { const k = BOTS.find(b => b.id === a.by); return `<div>${face(k)}<p><b>${k.name}: ${esc(a.san)}</b><br>${esc(a.text)}</p></div>`; }).join('')}${g.advice.length === 1 ? '<button data-p="others">Ask the other coaches</button>' : ''}</div>` : ''}<div class="row">${b.style && g.stage === 'you' && !g.advice ? '<button class="go" data-p="advice">Ask for advice</button>' : ''}${b.coach && g.stage === 'you' && !g.advice ? `<button data-p="hint" ${g.hint ? 'disabled' : ''}>Hint</button>` : ''}<button data-p="resign">${g.sure ? 'Tap again to resign' : 'Resign'}</button><button data-p="leave">Save and leave</button></div>`;
       h += moveList();
     }
     $('pp').innerHTML = h;
@@ -61,27 +80,31 @@ export function initPlay(app) {
   }
   // Moves the game on: finish it, let the bot play, or get ready to rate your next move.
   async function next() {
-    const x = g, c = chess(), over = ended(c); g.hint = null; g.err = null;
+    const x = g, c = chess(), over = ended(c); g.hint = null; g.err = null; g.advice = null;
     if (over) { g.over = over; g.stage = 'over'; store(); return draw(); }
-    if (c.turn() === g.me) { g.stage = 'you'; g.before = evalAt(c.fen(), { ms: 500, mpv: 3, tag: 'play' }); return draw(); }
+    if (c.turn() === g.me) { g.stage = 'you'; g.before = evalAt(c.fen(), bot().style ? { ms: 800, mpv: 8, tag: 'play' } : { ms: 500, mpv: 3, tag: 'play' }); return draw(); }
     g.stage = 'bot'; draw(); const [u] = await Promise.all([botMove(bot(), c.fen()), wait(g.moves.length ? 700 : 300)]); if (!live(x) || g.over) return;
     if (!u) { g.err = 'The engine stopped answering.'; return draw(); }
     g.moves.push({ uci: u, san: play(c.fen(), u).san }); g.why = false; store(); next();
   }
   async function onMove(uci, san) {
-    const x = g, c = chess(), fen = c.fen(), p = play(fen, uci), m = { uci, san: p.san }; g.moves.push(m); g.stage = 'rate'; g.hint = null; g.sure = false; draw();
+    const x = g, c = chess(), fen = c.fen(), p = play(fen, uci), m = { uci, san: p.san }; g.moves.push(m); g.stage = 'rate'; g.hint = null; g.sure = false; store(); draw();
     let a = await g.before; if (!live(x)) return; a ||= await evalAt(fen, { ms: 500, mpv: 3, tag: 'play' });
     const b = p.mate ? [{ mate: -0.5, pv: [] }] : await evalAt(p.fen, { ms: 450, tag: 'play' }); if (!live(x) || g.over) return;
     if (a && b) rate(m, a, b, p); store();
     if (bot().coach && /mistake|blunder/.test(m.rate)) { g.stage = 'pause'; return draw(); } next();
   }
   function rate(m, a, b, p) {
-    const w = winPct(a[0]), lost = w - (100 - winPct(b[0])), top = a.filter(Boolean).filter(l => w - winPct(l) < 2).some(l => l.pv[0] === m.uci);
+    const w = winPct(a[0]), lost = w - (100 - winPct(b[0])), top = a.filter(Boolean).slice(0, 3).filter(l => w - winPct(l) < 2).some(l => l.pv[0] === m.uci);
     m.rate = p.mate || top || a[0].pv[0] === m.uci ? 'best' : lost < 5 ? 'good' : lost < 10 ? 'slip' : lost < 20 ? 'mistake' : 'blunder';
     if (m.rate === 'best' || m.rate === 'good') return;
     m.better = play(chess2(m), a[0].pv[0])?.san; const r = b[0].pv[0], c = new Chess(p.fen), who = bot().name; if (!r) return; m.reply = b[0].pv.slice(0, 5);
     const t = c.move({ from: r.slice(0, 2), to: r.slice(2, 4), promotion: r[4] });
     m.why = b[0].mate > 0 ? (b[0].mate === 1 ? `It lets ${who} give checkmate with ${t.san}.` : `It lets ${who} force checkmate in ${b[0].mate}, starting with ${t.san}.`) : t.captured ? `It lets ${who} take your ${NAMES[t.captured]} with ${t.san}.` : `It lets ${who} play ${t.san}${c.isCheck() ? ', with check' : ''}.`;
+  }
+  async function counsel(ids) {
+    const x = g, n = g.moves.length, a = await g.before; if (!live(x) || g.moves.length !== n || g.stage !== 'you') return; if (!a?.[0]) return app.toast('The engine stopped answering. Try again.');
+    g.advice = ids.map(id => ({ by: id, ...advise(BOTS.find(b => b.id === id).style, chess().fen(), a) })); draw();
   }
   // The position before move m, which is always the last move played when it is rated.
   function chess2() { const c = chess(); c.undo(); return c.fen(); }
@@ -93,7 +116,7 @@ export function initPlay(app) {
       g.saving = `Adding ${++done} of ${todo}…`; draw(); const d = await analyse(fen, { uci: m.uci, san: m.san, fen: c.fen() }, 'play'); if (!live(x)) return;
       if (d?.best.length) { app.saveCard({ ...d, last }, { id: 'p-' + g.start, white: 'White', black: 'Black', date: date(), url: '', opening: '', opp: bot().name }, g.me); m.saved = 1; n++; }
     }
-    g.saving = null; store(); draw(); app.toast(n ? `${n} flashcard${n === 1 ? '' : 's'} added.` : 'The engine stopped answering. Try again.', n ? 'Train' : null, () => app.go('train'));
+    g.saving = null; store(); draw(); app.toast(n ? `${n} puzzle${n === 1 ? '' : 's'} added.` : 'The engine stopped answering. Try again.', n ? 'Train' : null, () => app.go('train'));
   }
   const date = () => { const d = new Date(g.start); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
   function pgn() {
@@ -101,11 +124,14 @@ export function initPlay(app) {
     return `[Event "Blunder trainer game"]\n[White "${g.me === 'w' ? me : b}"]\n[Black "${g.me === 'w' ? b : me}"]\n[Result "${res}"]\n[UTCDate "${d}"]\n[UTCTime "${t}"]\n\n${g.moves.map((m, i) => (i % 2 ? '' : i / 2 + 1 + '. ') + m.san).join(' ')} ${res}`;
   }
   const acts = {
-    start: () => { const id = document.querySelector('[name=bot]:checked')?.value || 'nora'; app.setLast(id); start(id, $('pcol').value); }, new: () => { engine.cancel('play'); g = null; store(); draw(); scrollTo(0, 0); },
+    start: () => { const id = document.querySelector('[name=bot]:checked')?.value || 'nora'; app.setLast(id); start(id, $('pcol').value); }, new: () => leave(), leave: () => { const n = g.moves.length; leave(); if (n) app.toast('Game saved. It is in your unfinished games.'); },
+    resume: b => { const s = app.games()[b.dataset.id]; if (s && valid(s)) { enter({ ...s, id: b.dataset.id, stage: 'idle' }); draw(); show(); } }, del: b => { const id = b.dataset.id; if (sure !== id) sure = id; else { sure = null; app.save(id, null); app.toast('Game deleted.'); } drawSaved(); },
     why: () => { g.why = true; drawPanel(); }, playon: () => next(), takeback: () => { g.moves.pop(); store(); next(); }, retry: () => next(),
+    tab: b => { tab = b.dataset.t; const y = scrollY; drawPick(); scrollTo(0, y); },
+    advice: () => counsel([bot().id]), others: () => counsel([bot().id, ...BOTS.filter(b => b.style && b.id !== g.bot).map(b => b.id)]),
     hint: async () => { const x = g, n = g.moves.length, a = await g.before; if (a && live(x) && g.moves.length === n) { g.hint = a[0].pv[0].slice(0, 2); draw(); } },
     resign: () => { if (!g.sure) { g.sure = true; return drawPanel(); } engine.cancel('play'); g.over = `You resigned. ${bot().name} wins.`; g.stage = 'over'; g.sure = false; store(); draw(); }, tocards: () => g.saving || toCards(), review: () => app.review(pgn(), g.me)
   };
-  $('pp').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) acts[b.dataset.p](); });
-  return { load, show, stop: () => { engine.cancel('play'); g = null; }, board, flip: () => g?.me === 'b' };
+  $('pp').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) acts[b.dataset.p](b); });
+  return { load, show, refresh: () => { if (!g && $('psaved')) drawSaved(); }, stop: () => { engine.cancel('play'); g = null; }, board, flip: () => g?.me === 'b' };
 }

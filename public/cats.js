@@ -1,0 +1,20 @@
+// Cat faces for the bots, drawn in code so they add almost nothing to the page.
+const COATS = {
+  kamilla: { fur: '#fbf7f0', dark: '#e2d6c6', ear: '#f5b5b5', eye: '#4aa3df', muzzle: '#fff' },
+  chloe: { fur: '#454b5c', dark: '#2f3442', ear: '#e79a9a', eye: '#8fd14f', muzzle: '#fff', blaze: true },
+  ginger: { fur: '#f2923c', dark: '#c9651a', ear: '#f9c3a0', eye: '#5fae3b', muzzle: '#fff1df', stripes: true },
+  maisey: { fur: '#a9a39b', dark: '#6f6962', ear: '#eab3a8', eye: '#e8b93a', muzzle: '#f4f0ea', stripes: true }
+};
+export function cat(name, evil) {
+  const c = COATS[name], line = '#1b1f2e', L = `stroke="${line}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"`;
+  const eye = x => evil
+    ? `<path d="M${x < 50 ? '23 42L45 52Q42 63 33 62Q24 59 23 42' : '77 42L55 52Q58 63 67 62Q76 59 77 42'}Z" fill="#ffe14a" ${L}/><ellipse cx="${x}" cy="55" rx="2.4" ry="6" fill="${line}"/>`
+    : `<ellipse cx="${x}" cy="54" rx="8.5" ry="9.5" fill="${c.eye}" ${L}/><ellipse cx="${x}" cy="54" rx="4" ry="7" fill="${line}"/><circle cx="${x + 2.5}" cy="50" r="2.4" fill="#fff"/>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<path d="M14 50L16 10L42 26H58L84 10L86 50Q92 90 50 92Q8 90 14 50Z" fill="${c.fur}" ${L}/><path d="M21 34L22 19L34 28Z M79 34L78 19L66 28Z" fill="${c.ear}"/>
+${c.blaze ? '<path d="M50 28Q45 50 38 66H62Q55 50 50 28Z" fill="#fff"/>' : ''}${c.stripes ? `<path d="M50 27V40M40 28L42 37M60 28L58 37M15 62L25 64M16 73L26 72M85 62L75 64M84 73L74 72" stroke="${c.dark}" stroke-width="4.5" stroke-linecap="round" fill="none"/>` : ''}
+<ellipse cx="50" cy="75" rx="18" ry="12.5" fill="${c.muzzle}"/>${eye(34)}${eye(66)}
+<path d="M44.500 66H55.500L50 72Z" fill="#e8747c" ${L}/><path d="${evil ? 'M33 73Q41 82 50 77Q59 82 67 73' : 'M38 76Q44 83 50 76Q56 83 62 76'}M50 72V77" fill="none" ${L}/>
+${evil ? `<path d="M40 79L43 87L46 79ZM54 79L57 87L60 79Z" fill="#fff" ${L.replace('2.5', '1.8')}/>` : ''}<path d="M28 74L7 70M28 79L9 83M72 74L93 70M72 79L91 83" stroke="${line}" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+  return 'data:image/svg+xml,' + encodeURIComponent(svg);
+}
