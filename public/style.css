@@ -59,3 +59,12 @@ footer{padding:16px;color:var(--dim);font-size:14px;border-top:1px solid var(--l
 .check{display:flex;align-items:center;gap:10px;font-weight:400;min-height:44px;margin:0}input[type=checkbox]{width:22px;height:22px;min-height:0;flex:none;accent-color:#2c418f;margin:0}
 .grow{display:flex;border-top:1px solid var(--line)}.grow .item{border:0}.tick{display:flex;align-items:center;justify-content:center;width:44px;margin:0 0 0 -10px;flex:none;cursor:pointer}
 .chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;max-width:none}.chips b{flex-basis:100%}.chip{display:inline-flex;align-items:center;background:var(--soft);border-radius:9px;padding:0 12px;min-height:40px;font-weight:500}.chip button{border:0;background:none;padding:0 10px;margin-right:-12px;min-height:40px;font-size:20px}
+.bot{display:flex;align-items:center;gap:12px;padding:10px 12px;margin:0 0 8px;border:1px solid var(--line);border-radius:12px;cursor:pointer;font-weight:400}.bot:has(:checked){border-color:var(--sun);background:var(--soft);box-shadow:inset 0 0 0 1px var(--sun)}.bot input{width:20px;height:20px;min-height:0;flex:none;accent-color:#2c418f}.bot small{display:block;font-size:14px;color:var(--dim);line-height:1.35}
+.face{width:48px;height:48px;border-radius:12px;background:#6b83c6;flex:none;display:grid;place-items:center}.face.coach{background:var(--sun)}.face img{width:40px;height:40px;display:block}.face.big{width:60px;height:60px}.face.big img{width:50px;height:50px}
+.vs{display:flex;gap:14px;align-items:center;margin-bottom:14px}.vs h2,.vs p{margin:0}.rate{padding:12px 14px;border-radius:12px;background:var(--soft);border:2px solid var(--c);margin-bottom:12px}.rate>b{color:var(--c);font-size:18px}.rate p{margin:4px 0 0}.rate button{margin-top:8px;display:block}
+.best,.good{--c:var(--ok)}.slip{--c:light-dark(#8a6100,#ffcb3d)}.mistake{--c:light-dark(#b04a00,#ffa05c)}.blunder{--c:var(--red)}
+.moves{line-height:2;max-width:none}.moves .no{color:var(--dim);margin-right:4px}.mv{margin-right:4px}.mv.best,.mv.good,.mv.slip,.mv.mistake,.mv.blunder{color:var(--c);font-weight:500}.mv.mistake,.mv.blunder{text-decoration:underline;text-underline-offset:4px}
+.tally{display:grid;grid-template-columns:auto 1fr auto;gap:6px 12px;align-items:center;margin:0 0 14px}.tally .bar{margin:0}.tally i{background:var(--c)}
+@media(max-width:420px){nav{width:100%;justify-content:space-between}nav a{padding:10px 12px}}
+@media(max-width:799px){.pick .field{display:none}}
+.face.evil{background:#e0473c}

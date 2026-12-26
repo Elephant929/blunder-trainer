@@ -3,6 +3,7 @@ import { Board, mini } from './board.js';
 import { engine, winPct } from './engine.js';
 import { play, side, analyse, findMistakes, drop, roomy } from './analysis.js';
 import { state, setState, call, pinKey } from './sync.js';
+import { initPlay } from './play.js';
 import { isFen, split, head, positions, SAMPLE } from './pgn.js';
 const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const RED = '#d9232c', GREEN = '#0b8a5d', DAY = 864e5;
@@ -25,8 +26,8 @@ addEventListener('storage', e => { if (e.key?.startsWith('bt:')) { loadDeck(); r
 function setPlayer(u) {
   u = u.trim().replace(/^@/, ''); if (norm(u) === norm(player)) { player = u; return; }
   // Flashcards made before a name was entered move to the first name that has no deck.
-  if (!player && u && !Object.keys(readKey(key('cards', u))).length) for (const k of ['cards', 'games', 'done']) { const v = localStorage.getItem(key(k, '')); if (v) try { localStorage.setItem(key(k, u), v); localStorage.removeItem(key(k, '')); } catch {} }
-  stopScan(true); sel.clear(); fresh.clear(); player = u; loadDeck(); syncNote = ''; tr = null; online = new Map(); months = []; stopReview(); $('review').hidden = true; $('import').hidden = false;
+  if (!player && u && !Object.keys(readKey(key('cards', u))).length) for (const k of ['cards', 'games', 'done', 'play']) { const v = localStorage.getItem(key(k, '')); if (v) try { localStorage.setItem(key(k, u), v); localStorage.removeItem(key(k, '')); } catch {} }
+  game?.stop(); stopScan(true); sel.clear(); fresh.clear(); player = u; loadDeck(); syncNote = ''; tr = null; online = new Map(); months = []; stopReview(); $('review').hidden = true; $('import').hidden = false; game?.load(); if (view === 'play') game?.show();
   try { localStorage.setItem('bt:last', u); } catch {}
 }
 
@@ -85,7 +86,7 @@ function newpin() { const d = $('dlg'); d.dataset.id = ''; d.innerHTML = `<form 
 async function signout() {
   const p = norm(player); await sync(); const st = state(p); if (Object.keys(st.pending || {}).length) return toast('Some flashcards are not saved online yet. Connect to the internet, then sign out.');
   try { await call('logout', { user: p, token: st.token }); } catch (e) { return toast(e.message); }
-  for (const k of ['cards', 'games', 'done', 'sync']) localStorage.removeItem(key(k)); loadDeck(); tr = null; refresh(); toast('Signed out. Your deck is still online.');
+  for (const k of ['cards', 'games', 'done', 'sync', 'play']) localStorage.removeItem(key(k)); loadDeck(); game.load(); tr = null; refresh(); toast('Signed out. Your deck is still online.');
 }
 document.addEventListener('submit', async e => {
   if (e.target.id === 'sform') { e.preventDefault(); submitSign(); }
@@ -182,7 +183,7 @@ async function startScan(ids, minor = $('minor').checked) {
 function stopScan(quiet) { const was = sc; sc = null; engine.cancel('auto'); lock?.release?.().catch(() => {}); if (quiet) { scEnd = null; return; } if (was) { scanKeep(null); scEnd = { text: `Scan stopped. ${plural(was.added, 'flashcard')} added.`, go: was.added ? ['gotrain', 'Train'] : null }; refresh(); } }
 function offerResume() { const v = readKey(key('scan')); if (sc || !Array.isArray(v.ids) || !v.ids.length) return; scEnd = { text: `Your last scan was cut short with ${plural(v.ids.length, 'game')} left.`, go: ['resume', 'Continue'] }; drawScan(); }
 function makeCard(d, g, me, note, old) {
-  const { ply, ...rest } = d; return JSON.parse(JSON.stringify({ ...rest, wrong: { uci: d.wrong.uci, san: d.wrong.san }, last: d.last || null, note, created: old?.created || Date.now(), srs: old?.srs || { due: Date.now(), ivl: 0, ease: 2.5, reps: 0, lapses: 0 }, game: g ? { id: g.id, opp: me === 'w' ? g.black : g.white, date: g.date, url: g.url, opening: g.opening } : {} }));
+  const { ply, ...rest } = d; return JSON.parse(JSON.stringify({ ...rest, wrong: { uci: d.wrong.uci, san: d.wrong.san }, last: d.last || null, note, created: old?.created || Date.now(), srs: old?.srs || { due: Date.now(), ivl: 0, ease: 2.5, reps: 0, lapses: 0 }, game: g ? { id: g.id, opp: g.opp || (me === 'w' ? g.black : g.white), date: g.date, url: g.url, opening: g.opening } : {} }));
 }
 
 /* ---------- small helpers ---------- */
@@ -210,9 +211,9 @@ function showPly(b, board, flip) {
 let view = 'train';
 function route() {
   $('toast').hidden = true;
-  view = ['add', 'deck'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'train';
-  for (const v of ['train', 'add', 'deck']) { $('v-' + v).hidden = v !== view; v === view ? $('n-' + v).setAttribute('aria-current', 'page') : $('n-' + v).removeAttribute('aria-current'); }
-  if (view === 'train' && (!tr || tr.stage === 'idle')) nextCard(); refresh();
+  view = ['play', 'add', 'deck'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'train';
+  for (const v of ['train', 'play', 'add', 'deck']) { $('v-' + v).hidden = v !== view; v === view ? $('n-' + v).setAttribute('aria-current', 'page') : $('n-' + v).removeAttribute('aria-current'); }
+  if (view === 'play') game?.show(); if (view === 'train' && (!tr || tr.stage === 'idle')) nextCard(); refresh();
 }
 function refresh() {
   drawSync(); drawScan(); const n = eachDue().length; $('due').textContent = n; $('due').hidden = !n;
@@ -441,7 +442,7 @@ const acts = {
   hint: () => { tr.hint = true; tr.failed = true; if (tr.stage === 'ask') ask(); }, reveal: () => { tr.failed = true; engine.cancel('try'); solve(); }, retry: () => { tr.stage = 'ask'; ask(); },
   grade: async b => { const id = tr.id; await flushNote(); const c = cards.get(id); if (!c) return nextCard(); if (await save('cards', id, { ...c, srs: sched(c.srs, b.dataset.g) })) { nextCard(); scrollTo(0, 0); } },
   extra: () => { flushNote(); nextCard(null, true); scrollTo(0, 0); },
-  ply: b => $('review').contains(b) ? showPly(b, rb, rv.me === 'b') : showPly(b, tb, side(tr.c.fen) === 'b'),
+  ply: b => $('v-play').contains(b) ? showPly(b, game.board, game.flip()) : $('review').contains(b) ? showPly(b, rb, rv.me === 'b') : showPly(b, tb, side(tr.c.fen) === 'b'),
   older: async () => { const run = fetching; try { await older(run, 60); } catch (e) { $('ustat').className = 'bad'; $('ustat').textContent = e.message; } }, backup, signin, newpin, signout, createdeck: () => submitSign(true), closedlg: () => $('dlg').close(), restore: () => $('bfile').click(),
   detail: b => detail(b.dataset.id), moredeck: () => { deckN += 48; drawDeck(); }, dsave: async () => { await saveDetail(); $('dlg').close(); },
   dplay: async () => { const id = $('dlg').dataset.id; await saveDetail(); $('dlg').close(); location.hash = 'train'; nextCard(id); },
@@ -464,8 +465,15 @@ addEventListener('hashchange', () => { flushNote(); route(); });
 addEventListener('resize', () => rv && graph());
 setInterval(() => { if (tr?.stage === 'idle' && document.visibilityState === 'visible') refresh(); }, 30000);
 
+/* ---------- play ---------- */
+let game = null;
+const setPref = (k, v) => { try { localStorage.setItem('bt-set:' + k, v); } catch {} }, getPref = k => { try { return localStorage.getItem('bt-set:' + k); } catch { return null; } };
+game = initPlay({ esc, toast, key: k => key(k), player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
+  saveCard: (d, g, me) => { const id = cardId(d), old = cards.get(id); save('cards', id, makeCard(withSaved(d), g, me, old?.note || '', old)); },
+  review: (pgn, me) => { openGame(head(pgn)); if (rv && rv.me !== me) { rv.me = me; drawHead(); drawEdit(); drawReview(); scan(); } } });
+
 /* ---------- start ---------- */
 const linked = new URLSearchParams(location.search).get('player'); let last = ''; try { last = localStorage.getItem('bt:last') || ''; } catch {}
-setPlayer(linked || last); loadDeck();
+setPlayer(linked || last); loadDeck(); game.load();
 if (player && !cards.size && !location.hash) history.replaceState(null, '', '#add');
 route(); if (player) getGames(player); sync();

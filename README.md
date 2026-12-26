@@ -6,6 +6,7 @@ Turn the mistakes from your own Chess.com games into flashcards, and practise th
 2. Scan a few games at a time. Stockfish finds your blunders and adds them as flashcards.
 3. Or step through a game and mark any of your moves as a mistake, with your own comment and better move.
 4. Practise under **Train**. Any move that avoids the danger is accepted. The ones you miss come back sooner.
+5. Or play a game under **Play**, against a bot or a coach. Each move you make is rated straight away, and your mistakes can become flashcards.
 
 Sign in with your username and a PIN of your choice to open the same flashcards in any browser. To send someone a link that opens with their games, add their username: `?player=USERNAME`.
 

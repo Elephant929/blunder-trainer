@@ -25,10 +25,12 @@ export const engine = {
       function fail(m) { clearTimeout(t); console.error('engine', m); state = 'failed'; waiters.splice(0).forEach(f => f(false)); cur?.res(null); cur = null; queue.splice(0).forEach(q => q.res(null)); }
     });
   },
+  // With elo, the engine plays at that rating, and the array's `move` is the move it picks.
   // Resolves to [{cp|mate, pv:[uci]}] from the side to move, or null if cancelled or unavailable.
-  async go(fen, { ms = 300, mpv = 1, tag = '' } = {}) {
+  async go(fen, { ms = 300, mpv = 1, tag = '', elo = 0 } = {}) {
     if (!await this.start()) return null;
-    return new Promise(res => { queue.push({ fen, ms, mpv, tag, res }); pump(); });
+    return new Promise(res => { const q = { fen, ms, mpv, tag, elo, res }, i = queue.findIndex(x => x.tag !== 'play'); tag === 'play' && i >= 0 ? queue.splice(i, 0, q) : queue.push(q); // a live game goes ahead of a scan
+      pump(); });
   },
   cancel(tag) {
     queue = queue.filter(q => q.tag !== tag || (q.res(null), false));
@@ -39,6 +41,8 @@ function pump() {
   if (cur || state !== 'ready' || !queue.length) return;
   cur = queue.shift(); cur.out = [];
   worker.postMessage('setoption name MultiPV value ' + cur.mpv);
+  worker.postMessage('setoption name UCI_LimitStrength value ' + !!cur.elo);
+  if (cur.elo) worker.postMessage('setoption name UCI_Elo value ' + cur.elo);
   worker.postMessage('position fen ' + cur.fen);
   worker.postMessage('go movetime ' + cur.ms);
   // A phone can kill the engine in the background. Start a fresh one rather than wait for ever.
@@ -46,7 +50,7 @@ function pump() {
 }
 function line(l) {
   if (!cur) return;
-  if (l.startsWith('bestmove')) { const c = cur; cur = null; clearTimeout(c.t); c.res(c.dead || !c.out[0] ? null : c.out); return pump(); }
+  if (l.startsWith('bestmove')) { const c = cur; cur = null; clearTimeout(c.t); c.out.move = l.split(' ')[1]; c.res(c.dead || !c.out[0] ? null : c.out); return pump(); }
   if (/(upper|lower)bound/.test(l)) return;
   const m = /multipv (\d+) .*?score (cp|mate) (-?\d+).*? pv (.+)$/.exec(l);
   if (m) cur.out[m[1] - 1] = { [m[2]]: +m[3], pv: m[4].trim().split(' ') };
