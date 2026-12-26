@@ -10,6 +10,7 @@ import { findPuzzles } from './tactics.js';
 import { advise, judge, RATE } from './coaches.js';
 import { BOTS } from './bots.js';
 import { initSettings } from './settings.js';
+import { newReport } from './report.js';
 import { initRecord } from './record.js';
 import { initPeople, liveNow } from './lichess.js';
 import { initPlay } from './play.js';
@@ -337,7 +338,7 @@ function openFen(fen) {
   begin({ g: null, pos: [{ fen }], me: side(fen), mode: 'wrong' });
 }
 function begin(o) { stopReview(); rv = { ply: 0, found: [], evals: [], tag: 'scan', ...o }; $('import').hidden = true; $('review').hidden = false; if (view !== 'add') location.hash = 'add'; drawHead(); drawReview(); drawEdit(); drawList(); scrollTo(0, 0); }
-function stopReview() { engine.cancel('scan'); engine.cancel('edit'); engine.cancel('coach'); engine.cancel('brill'); shutBrill(); if (rv) rv.gone = true; rv = null; }
+function stopReview() { rv?.rep?.stop(); engine.cancel('scan'); engine.cancel('edit'); engine.cancel('coach'); engine.cancel('brill'); shutBrill(); if (rv) rv.gone = true; rv = null; }
 // Brilliant moves found in the open game. A coach points them out, and this shows one in full.
 let brillStory = null;
 function shutBrill() { brillStory?.stop(); brillStory = null; $('review').classList.remove('brill'); $('rbrill').innerHTML = ''; }
@@ -378,7 +379,7 @@ async function drawCoach() {
 }
 async function scan() {
   const r = rv; engine.cancel('scan'); const run = r.run = {}, live = () => rv === r && r.run === run, prog = (t, f) => { $('prog').textContent = t; $('pbar').hidden = f == null; $('pbar').firstChild.style.width = (f || 0) * 100 + '%'; };
-  r.found = []; drawList(); prog('Starting the engine (a 7 MB download the first time)…', 0);
+  r.rep?.stop(); r.rep = null; $('rreport').innerHTML = ''; r.found = []; drawList(); prog('Starting the engine (a 7 MB download the first time)…', 0);
   if (!await engine.start()) { if (live()) prog('The engine could not start here. You can still step to a mistake and add it by hand.'); return; }
   if (!live()) return;
   const found = await findMistakes(r.pos, r.me, { tag: 'scan', live, evals: r.evals, onMove: (i, n) => { prog(`Checking move ${Math.ceil(i / 2) || 1} of ${Math.ceil((n - 1) / 2)}`, i / n * .85); graph(); }, onClose: (k, n) => { graph(); prog('Looking closer at the worst moves', .85 + .15 * k / n); }, onFound: f => { r.found.push(f); drawList(); } });
@@ -387,7 +388,12 @@ async function scan() {
   prog(found.length ? `Found ${[b && plural(b, 'blunder'), m && plural(m, 'mistake')].filter(Boolean).join(' and ')} of yours.` : 'No clear mistakes of yours in this game. You can still add any move yourself.'); drawList(); graph();
   const summary = $('prog').textContent; prog(summary + ' Now looking for brilliant moves…', 0);
   const br = await findPuzzles(r.pos, r.me, { tag: 'brill', only: true, live, onMove: (i, n) => prog(summary + ' Now looking for brilliant moves…', i / n) }); if (!live()) return;
-  r.brills = br || []; prog(summary + (!br ? '' : br.length ? ` ${br.length > 1 ? `${br.length} brilliant moves were` : 'A brilliant move was'} there for you.` : ' There was no clear brilliant move for you.')); drawList(); if (!$('review').classList.contains('brill')) drawCoach();
+  r.brills = br || []; prog(summary + (!br ? '' : br.length ? ` ${br.length > 1 ? `${br.length} brilliant moves were` : 'A brilliant move was'} there for you.` : ' There was no clear brilliant move for you.')); drawList(); if (!$('review').classList.contains('brill')) drawCoach(); if (!br) return;
+  // The report uses what the scan already found, so both agree.
+  const rated = {}, bad = new Map(found.map(f => [f.ply, drop(f)])); r.pos.forEach((p, i) => { const n = r.pos[i + 1]; if (!n || side(p.fen) !== r.me) return; const e = r.evals[i], loss = Math.max(0, winPct(e) - (100 - winPct(r.evals[i + 1]))), k = bad.get(i); rated[i] = { loss: k ?? loss, rate: k >= 20 ? 'blunder' : k != null ? 'mistake' : e.pv?.[0] === n.uci || loss < 1 ? 'best' : loss < 5 ? 'good' : 'slip' }; });
+  const their = r.me === 'w' ? 'Black' : 'White', res = r.g.result; if (r.told || !/^(1-0|0-1|1\/2-1\/2)$/.test(res)) return;
+  r.rep = newReport({ pos: r.pos, me: r.me, opp: { name: r.g[their.toLowerCase()], elo: +new RegExp(`\\[${their}Elo "(\\d+)"`).exec(r.g.pgn)?.[1] || 0 }, res: res === '1/2-1/2' ? .5 : (res === '1-0') === (r.me === 'w') ? 1 : 0, rated, brills: br }, { esc, live: () => rv === r, draw: () => { if (rv === r) $('rreport').innerHTML = r.rep.html(); }, show: i => { if (i != null) { step(i + 1); scrollTo({ top: 0, behavior: 'smooth' }); } } });
+  if (reports()) r.rep.run(); else $('rreport').innerHTML = r.rep.html();
 }
 const cardId = d => { let h = 5381; for (const ch of d.fen.split(' ').slice(0, 4).join(' ') + d.wrong.uci) h = (h * 33 ^ ch.charCodeAt(0)) >>> 0; return 'c-' + h.toString(36); };
 function drawList() {
@@ -560,17 +566,20 @@ function playFrom(fen, me) {
 }
 let game = null;
 const setPref = (k, v) => { try { localStorage.setItem('bt-set:' + k, v); } catch {} }, getPref = k => { try { return localStorage.getItem('bt-set:' + k); } catch { return null; } };
-let people = null;
+let people = null; const reports = () => settings.reports();
+$('rreport').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) rv?.rep?.click(b); });
 const settings = initSettings({ get: getPref, set: setPref, changed: () => { refresh(); game.redraw(); people.redraw(); } });
 const voices = initRecord({ esc, toast, volume: () => settings.talk().volume || .8 });
-game = initPlay({ people: () => people.panel(), connect: () => people.connect(), premoves: () => getPref('pre') !== '0', talk: () => settings.talk(), esc, toast, games: () => readKey(key('play')), save: (id, d) => save('play', id, d), clear: () => localStorage.removeItem(key('play')), current: () => readKey(key('playing')).id, setCurrent: id => { try { localStorage.setItem(key('playing'), JSON.stringify({ id })); } catch {} }, player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
+// told: the game has just had its report, so the review doesn't repeat it.
+const reviewGame = (pgn, me) => { openGame(head(pgn)); if (!rv) return; rv.told = true; if (rv.me !== me) { rv.me = me; drawHead(); drawEdit(); drawReview(); scan(); } };
+game = initPlay({ reports, people: () => people.panel(), connect: () => people.connect(), premoves: () => getPref('pre') !== '0', talk: () => settings.talk(), esc, toast, games: () => readKey(key('play')), save: (id, d) => save('play', id, d), clear: () => localStorage.removeItem(key('play')), current: () => readKey(key('playing')).id, setCurrent: id => { try { localStorage.setItem(key('playing'), JSON.stringify({ id })); } catch {} }, player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
   saveCard: (d, g, me) => { const id = cardId(d), old = cards.get(id); save('cards', id, makeCard(withSaved(d), g, me, old?.note || '', old)); },
   solved: id => { const f = finds.get(id); if (f) save('finds', id, { ...f, solved: true }); }, coach: () => getPref('coach') || 'ged', setCoach: v => setPref('coach', v), open: id => { const g = allGames().find(g => g.id === id); g && openGame(g); },
   recent: () => allGames().sort((a, b) => stamp(b).localeCompare(stamp(a))).slice(0, 5).map(g => ({ id: g.id, white: g.white, black: g.black, info: [outcome(g), fmtDate(g.date), g.opening].filter(Boolean).join(', ') })),
-  review: (pgn, me) => { openGame(head(pgn)); if (rv && rv.me !== me) { rv.me = me; drawHead(); drawEdit(); drawReview(); scan(); } } });
+  review: reviewGame });
 
 /* ---------- real people ---------- */
-people = initPeople({ esc, toast, premoves: () => getPref('pre') !== '0', panel: () => game.panel(), coaches: act => game.coachPick('l', act), setCoach: v => setPref('coach', v), review: (pgn, me) => { openGame(head(pgn)); if (rv && rv.me !== me) { rv.me = me; drawHead(); drawEdit(); drawReview(); scan(); } },
+people = initPeople({ reports, esc, toast, premoves: () => getPref('pre') !== '0', panel: () => game.panel(), coaches: act => game.coachPick('l', act), setCoach: v => setPref('coach', v), review: reviewGame,
   show: () => { if (location.hash === '#live') route(); else location.hash = 'live'; scrollTo(0, 0); }, leave: () => { location.hash = 'play'; game.people(); }, refreshGames: () => { location.hash = 'add'; refreshGames(); },
   // Everything that uses the engine stops when a game against a person begins.
   quiet: () => { stopScan(); if (rv) closeReview(); game.park(); if ($('dlg').open) $('dlg').close(); engine.stopAll(); } });

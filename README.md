@@ -14,7 +14,7 @@ Sign in with your username and a PIN of your choice to open the same flashcards 
 
 You can also play real people on Lichess with your own account (`public/lichess.js`, using its Board API). The engine is off for the whole game, because Lichess forbids computer help.
 
-**Settings** has board colours, cat pieces, piece size, sounds, voice lines, your own recorded voices, premoves and what the board shows.
+**Settings** has board colours, cat pieces, piece size, sounds, voice lines, your own recorded voices, a report after every game with a rating guess and your best and brilliant moves, premoves and what the board shows.
 
 ## How it works
 

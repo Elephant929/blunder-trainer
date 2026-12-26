@@ -1,6 +1,7 @@
 // Playing real people through Lichess's Board API. Lichess forbids computer help, so the engine is off for the whole game.
 import { Chess } from './chess.js';
 import { Board } from './board.js';
+import { newReport } from './report.js';
 const HOST = 'https://lichess.org', CLIENT = 'blunder-trainer', SCOPES = 'board:play challenge:read challenge:write', $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms));
 const store = { get: k => { try { return localStorage.getItem('bt-lichess:' + k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem('bt-lichess:' + k) : localStorage.setItem('bt-lichess:' + k, v); } catch {} } };
 const form = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])), standard = v => !v || v === 'standard' || v === 'fromPosition';
@@ -10,6 +11,7 @@ export const liveNow = () => +store.get('live') > Date.now();
 
 // app: {esc, toast, premoves, show(), panel(), review(pgn, me), quiet(), refreshGames, asleep}
 export function initPeople(app) {
+  let rep = null, peek = null; // the report on the finished game, and the move from it shown on the board
   const { esc } = app, board = new Board($('lb'), onMove); let token = store.get('token'), me = null, busy = '', seek = null, events = null, listening = null, expecting = false, time = '10+0', rated = false, G = null, lock = null, name = '';
   const incoming = new Map(), others = new Map(), playing = () => !!G && !G.over;
 
@@ -90,7 +92,7 @@ export function initPeople(app) {
   function free() { store.set('live', null); lock?.release?.().catch(() => {}); lock = null; }
   async function open(id) {
     if (G?.id === id && !G.over) return; if (G) { G.closed = true; G.ctl?.abort(); }
-    const g = G = { id, moves: [], names: {}, st: {}, my: 'w', path: `/api/board/game/${id}/` }; others.delete(id); hold(); awake(); app.quiet(); app.show(); draw(); let back = 800;
+    const g = G = { id, moves: [], names: {}, st: {}, my: 'w', path: `/api/board/game/${id}/` }; others.delete(id); noReport(); hold(); awake(); app.quiet(); app.show(); draw(); let back = 800;
     while (!g.closed && !g.over && token) {
       g.ctl = new AbortController(); const t = Date.now(); try { await stream(`/api/board/game/stream/${id}`, l => G === g && line(l), g.ctl); } catch (e) { if (e.status === 404) { g.closed = true; if (G === g) { G = null; free(); app.toast('That game is no longer there.'); app.leave(); } return; } if (e.slow) back = 60000; }
       if (g.over || g.closed) return; g.live = false; if (G === g) draw(); if (Date.now() - t > 20000) back = 800; await wait(back); back = Math.min(back * 2, 15000);
@@ -99,7 +101,7 @@ export function initPeople(app) {
   function line(l) {
     if (l.type === 'gameFull') {
       const nm = p => p.aiLevel ? `Lichess computer, level ${p.aiLevel}` : `${p.title ? p.title + ' ' : ''}${p.name || 'Anonymous'}${p.rating ? ` (${p.rating}${p.provisional ? '?' : ''})` : ''}`;
-      G.my = l.white.id === me.id ? 'w' : 'b'; G.fen = l.initialFen && l.initialFen !== 'startpos' ? l.initialFen : undefined; G.names = { w: nm(l.white), b: nm(l.black) }; G.plain = { w: l.white.name || nm(l.white), b: l.black.name || nm(l.black) }; G.timed = !!l.clock; G.start = l.createdAt || Date.now(); G.live = true; state(l.state);
+      G.my = l.white.id === me.id ? 'w' : 'b'; G.fen = l.initialFen && l.initialFen !== 'startpos' ? l.initialFen : undefined; G.names = { w: nm(l.white), b: nm(l.black) }; G.plain = { w: l.white.name || nm(l.white), b: l.black.name || nm(l.black) }; G.elo = { w: l.white.rating, b: l.black.rating }; G.timed = !!l.clock; G.start = l.createdAt || Date.now(); G.live = true; state(l.state);
     } else if (l.type === 'gameState') state(l);
     else if (l.type === 'opponentGone') { G.gone = l.gone ? Date.now() + (l.claimWinInSeconds || 0) * 1000 : null; draw(); if (l.gone) { const g = G; setTimeout(() => G === g && draw(), (l.claimWinInSeconds || 0) * 1000 + 200); } }
   }
@@ -125,13 +127,21 @@ export function initPeople(app) {
       e.textContent = ms < 10000 ? (ms / 1000).toFixed(1) : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; e.className = 'clock' + (run ? ' on' : '') + (ms < 30000 && !G.over ? ' low' : '');
     }
   }
+  const noReport = () => { rep?.stop(); rep = peek = null; };
+  // Made only once the game is over, when Lichess allows the engine again.
+  function report() {
+    if (rep || !G?.over || G.result === '*' || G.moves.length < 2) return rep; const x = G, c = new Chess(x.fen), pos = [{ fen: c.fen() }], their = x.my === 'w' ? 'b' : 'w';
+    for (const u of x.moves) { const m = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); pos.push({ fen: c.fen(), uci: u, san: m.san }); }
+    rep = newReport({ pos, me: x.my, opp: { name: x.plain[their], elo: x.elo?.[their] }, res: x.result === '1/2-1/2' ? .5 : (x.result === '1-0') === (x.my === 'w') ? 1 : 0 }, { esc, live: () => G === x, draw: () => G === x && draw(), show: (i, uci) => { peek = i == null ? null : { fen: pos[i].fen, uci }; draw(); if (peek) scrollTo({ top: 0, behavior: 'smooth' }); } });
+    if (app.reports()) setTimeout(() => G === x && rep?.run()); return rep;
+  }
   function draw() {
     if (!G) return; const g = G, c = chess(), their = g.my === 'w' ? 'b' : 'w', l = c.history({ verbose: true }), last = l.at(-1); G.turn = c.turn();
     const mine = c.turn() === g.my, on = g.live && !g.over;
-    board.set({ fen: c.fen(), flip: g.my === 'b', last: last && last.from + last.to, move: on && mine && !g.pending, pre: on && !mine && app.premoves() && g.my, premove: g.pre });
+    if (g.over && peek) board.set({ fen: peek.fen, flip: g.my === 'b', arrows: [[peek.uci, '#0b8a5d']] }); else board.set({ fen: c.fen(), flip: g.my === 'b', last: last && last.from + last.to, move: on && mine && !g.pending, pre: on && !mine && app.premoves() && g.my, premove: g.pre });
     $('lt').firstElementChild.textContent = g.names[their] || 'Connecting…'; $('lm').firstElementChild.textContent = g.names[g.my] || ''; drawClocks();
     const b = (k, t, cls = '') => `<button data-l="${k}" class="${cls}">${t}</button>`, s = g.st, name = { w: 'w', b: 'b' }[their]; let h;
-    if (g.over) h = `<h2>${esc(g.over)}</h2><div class="row">${b('done', 'Play again', 'go')}</div>${g.moves.length > 1 ? app.coaches('analyse') : ''}`;
+    if (g.over) h = `${rep?.note() || ''}<h2>${esc(g.over)}</h2><div class="row">${b('done', 'Play again', 'go')}</div>${report()?.html() || ''}${g.moves.length > 1 ? app.coaches('analyse') : ''}`;
     else {
       const note = s[name + 'draw'] ? 'Your opponent offers a draw.' : s[name + 'takeback'] ? 'Your opponent asks to take a move back.' : '';
       h = `<h2>${!g.live ? 'Connecting…' : mine ? 'Your move' : 'Their move'}</h2>${c.isCheck() ? '<p><b>Check!</b></p>' : ''}${note ? `<p><b>${note}</b></p>` : ''}<div class="row">${g.pre ? b('unpre', 'Cancel premove', 'go') : ''}${g.gone && Date.now() >= g.gone ? b('claim', 'Claim the win', 'go') : ''}${s[name + 'draw'] ? b('drawyes', 'Accept draw', 'go') + b('drawno', 'Decline') : ''}${s[name + 'takeback'] ? b('backyes', 'Allow it') + b('backno', 'Refuse') : ''}${!g.live ? '' : g.moves.length < 2 ? b('abort', 'Call the game off') : b('resign', g.sure ? 'Tap again to resign' : 'Resign') + (s[name + 'draw'] ? '' : b('offer', 'Offer a draw'))}</div>`;
@@ -141,7 +151,7 @@ export function initPeople(app) {
   }
   function pgn() {
     const g = G, c = chess(), d = new Date(g.start).toISOString(), f = +(g.fen?.split(' ')[5] || 1), off = g.fen?.split(' ')[1] === 'b' ? 1 : 0, clean = s => s.replace(/["\\\]]/g, '');
-    return `[Event "Lichess game"]\n[Site "https://lichess.org/${g.id}"]\n[White "${clean(g.plain.w)}"]\n[Black "${clean(g.plain.b)}"]\n[Result "${g.result}"]\n[UTCDate "${d.slice(0, 10).replace(/-/g, '.')}"]\n[UTCTime "${d.slice(11, 19)}"]\n${g.fen ? `[SetUp "1"]\n[FEN "${g.fen}"]\n` : ''}\n${c.history().map((m, i) => { const k = i + off; return (k % 2 ? i ? '' : f + '... ' : f + k / 2 + '. ') + m; }).join(' ')} ${g.result}`;
+    return `[Event "Lichess game"]\n[Site "https://lichess.org/${g.id}"]\n[White "${clean(g.plain.w)}"]\n[Black "${clean(g.plain.b)}"]\n[Result "${g.result}"]\n${['w', 'b'].map(s => g.elo?.[s] ? `[${s === 'w' ? 'White' : 'Black'}Elo "${g.elo[s]}"]\n` : '').join('')}[UTCDate "${d.slice(0, 10).replace(/-/g, '.')}"]\n[UTCTime "${d.slice(11, 19)}"]\n${g.fen ? `[SetUp "1"]\n[FEN "${g.fen}"]\n` : ''}\n${c.history().map((m, i) => { const k = i + off; return (k % 2 ? i ? '' : f + '... ' : f + k / 2 + '. ') + m; }).join(' ')} ${g.result}`;
   }
 
   /* ----- the "Play real people" screen ----- */
@@ -159,9 +169,9 @@ ${seek ? `<h3 role="status">${esc(seek.label)}</h3><p>Keep this page open. The g
     signin: signIn, signout: () => playing() ? app.toast('Finish your game first.') : signOut(), find, cancel, resume: () => app.show(), refresh: app.refreshGames,
     accept: b => { if (playing()) return app.toast('Finish your game first.'); incoming.delete(b.dataset.id); expecting = true; act(post(`/api/challenge/${b.dataset.id}/accept`)); app.panel(); }, decline: b => { incoming.delete(b.dataset.id); act(post(`/api/challenge/${b.dataset.id}/decline`)); app.panel(); },
     unpre: () => board.onCancel(), claim: () => g1('claim-victory'), drawyes: () => g1('draw/yes'), drawno: () => g1('draw/no'), backyes: () => g1('takeback/yes'), backno: () => g1('takeback/no'), abort: () => g1('abort'), offer: () => act(post(G.path + 'draw/yes').then(() => app.toast('Draw offered.'))),
-    resign: () => { if (!G.sure) { G.sure = true; return draw(); } g1('resign'); }, analyse: e => { app.setCoach(e.dataset.c); app.review(pgn(), G.my); }, done: () => { G = null; app.leave(); }
+    resign: () => { if (!G.sure) { G.sure = true; return draw(); } g1('resign'); }, analyse: e => { app.setCoach(e.dataset.c); app.review(pgn(), G.my); }, done: () => { noReport(); G = null; app.leave(); }
   };
-  document.addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b) acts[b.dataset.l](b); });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b) return acts[b.dataset.l](b); const r = e.target.closest('#lp [data-r]'); if (r) rep?.click(r); });
   document.addEventListener('change', e => { if (e.target.id === 'ltime') time = e.target.value; if (e.target.id === 'lrated') rated = e.target.checked; });
   document.addEventListener('input', e => { if (e.target.id === 'lname') name = e.target.value; });
   document.addEventListener('submit', e => { if (e.target.id !== 'lfriend') return; e.preventDefault(); const n = $('lname').value.trim(); if (n) friend(n); });

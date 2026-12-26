@@ -2,9 +2,9 @@
 import { SETS, TINTS, BOARDS, boardColours, setBoard, setPieces } from './look.js';
 import { setSound, moveSound } from './sound.js';
 const $ = id => document.getElementById(id), sw = (l, d) => `conic-gradient(${d} 25%,${l} 0 50%,${d} 0 75%,${l} 0)`;
-const TICKS = [['names', 'Show square names'], ['dots', 'Show where a piece can go'], ['last', 'Highlight the last move'], ['letters', 'Show letters on the cat pieces'], ['voice', 'Bots and coaches speak out loud'], ['text', 'Show what they say as text'], ['pre', 'Premoves: choose your next move while you wait']];
+const TICKS = [['names', 'Show square names'], ['dots', 'Show where a piece can go'], ['last', 'Highlight the last move'], ['letters', 'Show letters on the cat pieces'], ['voice', 'Bots and coaches speak out loud'], ['text', 'Show what they say as text'], ['rep', 'Show a game report after every game'], ['pre', 'Premoves: choose your next move while you wait']];
 const TEXT = { 100: 'Normal', 115: 'Large', 130: 'Extra large' }, FONTS = { plain: ['Normal', 'Rubik'], round: ['Playful', '"Comic Sans MS", "Comic Neue", "Chalkboard SE", casual, cursive'], book: ['Book', 'Georgia, "Noto Serif", serif'], type: ['Typewriter', '"Courier New", "Droid Sans Mono", monospace'] };
-const DEF = { tsize: '100', font: 'plain', voice: '1', text: '1', board: 'blue', pieces: 'classic', catw: 'cream', catb: 'charcoal', names: '1', dots: '1', last: '1', letters: '0', pre: '1', size: '100', vol: '80' };
+const DEF = { tsize: '100', font: 'plain', voice: '1', text: '1', board: 'blue', pieces: 'classic', catw: 'cream', catb: 'charcoal', names: '1', dots: '1', last: '1', letters: '0', pre: '1', rep: '1', size: '100', vol: '80' };
 
 // app: {get, set, changed}
 export function initSettings(app) {
@@ -34,5 +34,5 @@ ${TICKS.map(([k, t]) => `<label class="check"><input type="checkbox" data-set="$
     d.querySelectorAll('[data-set]').forEach(x => x.onchange = () => { put(x.dataset.set, x.checked ? '1' : '0'); app.changed(); });
     $('sreset').onclick = () => { for (const k in DEF) app.set(k, DEF[k]); use(); app.changed(); open(); };
   }
-  return { open, use, talk: () => ({ voice: on('voice'), text: on('text'), volume: within('vol', 0, 100) / 100 }) };
+  return { open, use, reports: () => on('rep'), talk: () => ({ voice: on('voice'), text: on('text'), volume: within('vol', 0, 100) / 100 }) };
 }

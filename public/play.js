@@ -6,7 +6,8 @@ import { engine } from './engine.js';
 import { play, side, evalAt, analyse } from './analysis.js';
 import { advise, ouch, judge, RATE } from './coaches.js';
 import { cat, uncle } from './cats.js';
-import { BOTS, LIVES, as, botMove } from './bots.js';
+import { newReport } from './report.js';
+import { BOTS, LIVES, as, ratingOf, botMove } from './bots.js';
 import { lineFor, speak, hush, chatty } from './voices.js';
 const $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -14,9 +15,9 @@ const $ = id => document.getElementById(id), wait = ms => new Promise(r => setTi
 export function initPlay(app) {
   const { esc } = app; let g = null; // {bot, me, moves:[{uci,san,rate,better,why}], stage, over}
   const board = new Board($('pb'), onMove), chess = () => { const c = new Chess(g.fen); for (const m of g.moves) c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); return c; };
-  const bot = () => as(g.bot, g.evil), live = x => g === x, mineCount = r => g.moves.filter(m => m.rate === r).length;
+  const bot = () => as(g.bot, g.evil), live = x => g === x;
   // Explanations are kept for the last move only, so a long game stays small.
-  const store = () => { if (g.moves.length || g.lives < LIVES) app.save(g.id, { lives: g.lives, evil: g.evil, fen: g.fen, from: g.from, bot: g.bot, me: g.me, over: g.over, start: g.start, at: Date.now(), moves: g.moves.map((m, i) => i < g.moves.length - 2 ? { uci: m.uci, san: m.san, rate: m.rate, saved: m.saved } : m) }); };
+  const store = () => { if (g.moves.length || g.lives < LIVES) app.save(g.id, { lives: g.lives, evil: g.evil, fen: g.fen, from: g.from, bot: g.bot, me: g.me, over: g.over, start: g.start, at: Date.now(), moves: g.moves.map((m, i) => i < g.moves.length - 2 ? { uci: m.uci, san: m.san, rate: m.rate, loss: m.loss, saved: m.saved } : m) }); };
   const valid = s => { try { if (!BOTS.some(b => b.id === s.bot) || !/^[wb]$/.test(s.me) || !s.moves.every(m => !m.rate || RATE[m.rate])) return false; const c = new Chess(s.fen); for (const m of s.moves) c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); return true; } catch { return false; } };
   const list = () => Object.entries(app.games()).filter(([, s]) => valid(s)).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
   const face = (b, big) => `<span class="face${b.cat || b.uncle ? ' cat' : ''}${b.evil ? ' evil' : b.coach ? ' coach' : ''}${big ? ' big' : ''}"><img alt="" src="${b.uncle ? uncle(b.uncle, b.evil) : b.cat ? cat(b.cat, b.evil) : P['w' + b.piece]}"></span>`;
@@ -28,9 +29,17 @@ export function initPlay(app) {
   }
   // Shown when any game ends: tap a coach to go through the game with them.
   const coachPick = (attr, act) => `<h3 class="after">Go through this game with a coach</h3><div class="pickcoach">${BOTS.filter(b => b.style).map(b => `<button data-${attr}="${act}" data-c="${b.id}">${face(b)}<small>${b.name}</small></button>`).join('')}</div>`;
+  // The report on a finished game. It starts by itself unless that is switched off in Settings.
+  let rep = null, peek = null; // peek: the move from the report shown on the board, {fen, uci}
+  const noReport = () => { rep?.stop(); rep = peek = null; };
+  function report() {
+    if (rep) return rep; const x = g, c = new Chess(g.fen), pos = [{ fen: c.fen() }], rated = {}; g.moves.forEach((m, i) => { c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); pos.push({ fen: c.fen(), uci: m.uci, san: m.san }); if (m.rate) rated[i] = { rate: m.rate, loss: m.loss }; });
+    rep = newReport({ pos, me: g.me, opp: { name: bot().name, elo: ratingOf(g.bot, g.evil) }, res: /^You (win|turned)/.test(g.over) ? 1 : /^Draw/.test(g.over) ? .5 : 0, rated, backs: LIVES - g.lives }, { esc, live: () => live(x), draw: () => { if (live(x) && g.over) drawPanel(); }, show: (i, uci) => { peek = i == null ? null : { fen: pos[i].fen, uci }; draw(); if (peek) scrollTo({ top: 0, behavior: 'smooth' }); } });
+    if (app.reports()) setTimeout(() => live(x) && rep?.run()); return rep;
+  }
   let sure = null; // the saved game whose Delete button was tapped once
   function load() {
-    engine.cancel('play'); hush(); g = null; sure = null; const old = app.games();
+    engine.cancel('play'); noReport(); hush(); g = null; sure = null; const old = app.games();
     if (Array.isArray(old.moves)) { app.clear(); if (valid(old) && old.moves.length) app.save('p' + old.start, { ...old, at: old.start }); }
     const id = app.current(), s = id && app.games()[id]; if (s && valid(s)) g = { lives: LIVES, ...s, id, stage: 'idle' }; draw();
   }
@@ -40,14 +49,14 @@ export function initPlay(app) {
     if (!g.over && bot().coach && m && chess().turn() !== g.me && /mistake|blunder/.test(m.rate)) { g.stage = 'pause'; return draw(); }
     if (g.over) { g.stage = 'over'; return draw(); } next();
   }
-  function enter(x) { engine.cancel('play'); g = x; x.lives ??= LIVES; app.setCurrent(x.id); scrollTo(0, 0); }
+  function enter(x) { engine.cancel('play'); noReport(); g = x; x.lives ??= LIVES; app.setCurrent(x.id); scrollTo(0, 0); }
   function start(id, me) { const t = Date.now(); enter({ id: 'p' + t, bot: id, me: me === 'r' ? (Math.random() < .5 ? 'w' : 'b') : me, moves: [], stage: 'you', over: null, start: t }); say('start'); draw(); next(); }
   // Takes over from any position, against any opponent.
   function startFrom(fen, id, me, from) { const t = Date.now(); enter({ id: 'p' + t, fen, from, bot: id, me, moves: [], stage: 'idle', over: null, start: t }); say('start'); draw(); }
   const options = () => ['Bots', 'Coaches'].map(t => `<optgroup label="${t}">${BOTS.filter(b => !b.retired && !!b.coach === (t === 'Coaches')).map(b => `<option value="${b.id}" ${b.id === 'maisey1' ? 'selected' : ''}>${b.name} (${b.level})</option>`).join('')}</optgroup>`).join('');
   // The same opponent and colour again, from the first move, with all three lives back.
   function reset() { const { id, bot, me, fen, from } = g; engine.cancel('play'); app.save(id, null); if (fen) startFrom(fen, bot, me, from), next(); else start(bot, me); app.toast('Match reset. All your lives are back.'); }
-  function leave() { engine.cancel('play'); hush(); if (g.over) app.save(g.id, null); else store(); g = null; app.setCurrent(null); draw(); scrollTo(0, 0); }
+  function leave() { engine.cancel('play'); noReport(); hush(); if (g.over) app.save(g.id, null); else store(); g = null; app.setCurrent(null); draw(); scrollTo(0, 0); }
   function drawSaved() {
     const L = list(), when = t => { const d = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`; };
     $('psaved').innerHTML = L.length ? `<h3>Your unfinished games</h3>${L.map(([id, s]) => { const b = as(s.bot, s.evil); return `<div class="bot saved">${face(b)}<span><b>${b.name}</b><small>You play ${s.me === 'w' ? 'White' : 'Black'}. ${s.over ? 'Finished' : `Move ${Math.floor((s.moves.length + off(s)) / 2) + first(s)}`}, last played ${when(s.at || s.start)}.</small></span><div class="row"><button class="go" data-p="resume" data-id="${esc(id)}">${s.over ? 'See the result' : `Continue your match against ${b.name}`}</button><button class="bad" data-p="del" data-id="${esc(id)}">${sure === id ? 'Tap again to delete' : 'Delete'}</button></div></div>`; }).join('')}<h3 style="margin-top:22px">New game</h3>` : '';
@@ -55,7 +64,7 @@ export function initPlay(app) {
   function draw(line) {
     $('v-play').classList.toggle('pick', !g);
     if (!g) { board.set({ fen: new Chess().fen(), flip: false }); return drawPick(); }
-    const c = chess(), last = g.moves.at(-1);
+    const c = chess(), last = g.moves.at(-1); if (peek) { board.set({ fen: peek.fen, flip: g.me === 'b', arrows: [[peek.uci, '#0b8a5d']] }); return drawPanel(); }
     board.set({ fen: c.fen(), flip: g.me === 'b', last: last?.uci, move: g.stage === 'you' && !g.over && c.turn() === g.me, hint: g.hint, pre: !g.over && /rate|bot/.test(g.stage) && c.turn() !== g.me && app.premoves() && g.me, premove: g.pre, arrows: g.stage === 'you' && g.advice ? [[g.advice[0].uci, '#0b8a5d']] : [] });
     drawPanel();
   }
@@ -74,7 +83,7 @@ export function initPlay(app) {
     let h = `<div class="vs">${face(b, 1)}<div><h2>${b.name}</h2><p class="dim">${b.level}${think ? `. ${g.stage === 'bot' ? `${b.name} ` : ''}${think}` : ''}</p></div></div>${g.say && app.talk().text ? `<p class="bubble">${esc(g.say)}</p>` : ''}`;
     if (!g.over) h += g.evil ? `<p class="bad"><b>Evil mode.</b> No lives left, no take-backs and no mercy.</p>` : `<p class="lives" role="img" aria-label="${g.lives} of ${LIVES} lives left">${[...Array(LIVES)].map((_, i) => `<span class="${i < g.lives ? '' : 'lost'}">♥</span>`).join('')}<span class="dim">${g.lives === 1 ? 'Last life. Use it and the evil side comes out.' : 'Each take-back costs a life.'}</span></p>`;
     if (g.err) h += `<p class="bad">${g.err}</p><div class="row"><button class="go" data-p="retry">Try again</button></div>`;
-    if (g.over) h += summary();
+    if (g.over) h = (rep?.note() || '') + h + summary();
     else {
       if (mv && g.stage !== 'rate') h += `<div class="rate ${mv.rate}" role="status"><b>${RATE[mv.rate]}: ${esc(mv.san)}</b>${mv.why && (b.coach || g.why) ? `<p>${b.coach && /mistake|blunder/.test(mv.rate) && ouch(b.style) ? ouch(b.style) + ' ' : ''}${esc(mv.why)}${mv.better ? ` Better was ${esc(mv.better)}.` : ''}${mv.plan ? ' ' + esc(mv.plan) : ''}</p>` : mv.plan ? `<p>${esc(mv.plan)}</p>` : ''}${mv.why && !b.coach && !g.why ? '<button data-p="why">Why?</button>' : ''}</div>`;
       if (g.stage === 'pause') h += `<div class="row"><button class="go" data-p="takeback">Take it back (1 life)</button><button data-p="playon">Play on</button><button data-p="leave">Leave for later</button></div>${mv.reply?.length ? app.lineHtml('p', 'What happens', chess().fen(), mv.reply) : ''}`;
@@ -89,8 +98,8 @@ export function initPlay(app) {
     let h = ''; g.moves.forEach((m, i) => { h += `${no(g, i) && `<span class="no">${no(g, i)}</span>`}<span class="mv ${m.rate || ''}" ${m.rate ? `title="${RATE[m.rate]}"` : ''}>${esc(m.san)}</span> `; }); return h ? `<p class="moves">${h}</p>` : '';
   }
   function summary() {
-    const n = g.moves.filter(m => m.rate).length, bad = g.moves.filter(m => /mistake|blunder/.test(m.rate) && !m.saved).length;
-    return `<h3>${esc(g.over)}</h3>${n ? `<div class="tally">${Object.keys(RATE).map(r => `<span>${RATE[r]}</span><div class="bar"><i class="${r}" style="width:${mineCount(r) / n * 100}%"></i></div><b>${mineCount(r)}</b>`).join('')}</div>` : ''}<div class="row">${bad ? `<button class="go" data-p="tocards" ${g.saving ? 'disabled' : ''}>${g.saving || `Add ${bad === 1 ? 'the mistake' : `${bad} mistakes`} to training`}</button>` : ''}<button data-p="again">Play ${as(g.bot).name} again</button><button data-p="new" ${bad ? '' : 'class="go"'}>New game</button></div>${g.moves.length > 1 ? coachPick('p', 'review') : ''}${moveList()}`;
+    const bad = g.moves.filter(m => /mistake|blunder/.test(m.rate) && !m.saved).length;
+    return `<h3>${esc(g.over)}</h3>${report().html()}<div class="row">${bad ? `<button class="go" data-p="tocards" ${g.saving ? 'disabled' : ''}>${g.saving || `Add ${bad === 1 ? 'the mistake' : `${bad} mistakes`} to training`}</button>` : ''}<button data-p="again">Play ${as(g.bot).name} again</button><button data-p="new" ${bad ? '' : 'class="go"'}>New game</button></div>${g.moves.length > 1 ? coachPick('p', 'review') : ''}${moveList()}`;
   }
   function ended(c) {
     if (c.isCheckmate()) return c.turn() === g.me ? `${bot().name} wins by checkmate.` : 'You win by checkmate!';
@@ -157,6 +166,6 @@ export function initPlay(app) {
     hint: async () => { const x = g, n = g.moves.length, a = await g.before; if (a && live(x) && g.moves.length === n) { g.hint = a[0].pv[0].slice(0, 2); draw(); } },
     resign: () => { if (!g.sure) { g.sure = true; return drawPanel(); } engine.cancel('play'); g.over = `You resigned. ${bot().name} wins.`; g.stage = 'over'; g.sure = false; say('win'); store(); draw(); }, tocards: () => g.saving || toCards(), review: b => { app.setCoach(b.dataset.c); app.review(pgn(), g.me); }
   };
-  $('pp').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) acts[b.dataset.p](b); });
-  return { load, show, people: () => { if (g) leave(); tab = 'people'; drawPick(); }, panel: () => { const e = $('people'), f = e?.contains(document.activeElement) && document.activeElement.id; if (e) { e.innerHTML = app.people(); if (f) $(f)?.focus(); } }, park: () => { if (g && !g.over) leave(); }, redraw: () => { if (!app.talk().voice) hush(); if (g && !app.premoves()) g.pre = null; if (g && /rate|bot/.test(g.stage)) draw(); else if (g && g.stage !== 'idle') drawPanel(); }, startFrom, options, face, coachPick, refresh: () => { if (!g && $('psaved')) { if (tab === 'analyse' && $('v-play').offsetParent && !$('pp').querySelector('[data-p=analyse]') && app.recent().length) drawPick(); else drawSaved(); } }, stop: () => { engine.cancel('play'); hush(); g = null; }, board, flip: () => g?.me === 'b' };
+  $('pp').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) return acts[b.dataset.p](b); const r = e.target.closest('[data-r]'); if (r) rep?.click(r); });
+  return { load, show, people: () => { if (g) leave(); tab = 'people'; drawPick(); }, panel: () => { const e = $('people'), f = e?.contains(document.activeElement) && document.activeElement.id; if (e) { e.innerHTML = app.people(); if (f) $(f)?.focus(); } }, park: () => { if (g && !g.over) leave(); }, redraw: () => { if (!app.talk().voice) hush(); if (g && !app.premoves()) g.pre = null; if (g && /rate|bot/.test(g.stage)) draw(); else if (g && g.stage !== 'idle') drawPanel(); }, startFrom, options, face, coachPick, refresh: () => { if (!g && $('psaved')) { if (tab === 'analyse' && $('v-play').offsetParent && !$('pp').querySelector('[data-p=analyse]') && app.recent().length) drawPick(); else drawSaved(); } }, stop: () => { engine.cancel('play'); noReport(); hush(); g = null; }, board, flip: () => g?.me === 'b' };
 }

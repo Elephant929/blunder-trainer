@@ -54,7 +54,7 @@ export function advise(style, fen, lines) {
 export function judge(fen, uci, p, a, b, who) {
   const list = a.filter(Boolean), w = winPct(list[0]), lost = w - (100 - winPct(b[0])), top = list[0].pv[0], r = {}, whose = who === 'you' ? 'their' : 'your';
   r.rate = p.mate || list.slice(0, 3).some(l => w - winPct(l) < 2 && l.pv[0] === uci) ? 'best' : lost < 5 ? 'good' : lost < 10 ? 'slip' : lost < 20 ? 'mistake' : 'blunder';
-  const fine = r.rate === 'best' || r.rate === 'good', plan = explain(fen, fine ? uci : top); if (plan) r.plan = plan; if (fine) return r;
+  r.loss = +Math.max(0, lost).toFixed(1); const fine = r.rate === 'best' || r.rate === 'good', plan = explain(fen, fine ? uci : top); if (plan) r.plan = plan; if (fine) return r;
   const c = new Chess(fen), mv = u => c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); r.better = mv(top).san; c.undo(); mv(uci);
   const u = b[0].pv[0]; if (!u) return r; r.reply = b[0].pv.slice(0, 5); const t = mv(u);
   r.why = b[0].mate > 0 ? (b[0].mate === 1 ? `It lets ${who} give checkmate with ${t.san}.` : `It lets ${who} force checkmate in ${b[0].mate}, starting with ${t.san}.`) : t.captured ? `It lets ${who} take ${whose} ${NAME[t.captured]} with ${t.san}.` : `It lets ${who} play ${t.san}${c.isCheck() ? ', with check' : ''}.`;
