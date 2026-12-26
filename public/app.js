@@ -10,6 +10,7 @@ import { findPuzzles } from './tactics.js';
 import { advise, judge, RATE } from './coaches.js';
 import { BOTS } from './bots.js';
 import { initSettings } from './settings.js';
+import { initWatch } from './watch.js';
 import { newReport } from './report.js';
 import { initRecord } from './record.js';
 import { initPeople, liveNow } from './lichess.js';
@@ -221,12 +222,12 @@ function showPly(b, board, flip) {
 let view = 'train';
 function route() {
   $('toast').hidden = true;
-  view = ['play', 'add', 'deck', 'find', 'live', 'open'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'train';
+  view = ['play', 'add', 'deck', 'find', 'live', 'open', 'watch'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'train';
   if (people?.playing() && view !== 'live') { toast('Finish your live game first.'); view = 'live'; history.replaceState(null, '', '#live'); }
   if (view === 'live' && !people?.has()) view = 'play'; $('v-live').hidden = view !== 'live';
   if (view === 'find' && !puz?.active()) view = 'deck';
-  view === 'open' ? openings?.show() : openings?.stop();
-  $('v-find').hidden = view !== 'find'; for (const v of ['train', 'play', 'open', 'add', 'deck']) { $('v-' + v).hidden = v !== view; v === (view === 'find' ? 'deck' : view === 'live' ? 'play' : view) ? $('n-' + v).setAttribute('aria-current', 'page') : $('n-' + v).removeAttribute('aria-current'); }
+  $('v-watch').hidden = view !== 'watch'; view === 'watch' ? watch?.show() : watch?.stop(); view === 'open' ? openings?.show() : openings?.stop();
+  $('v-find').hidden = view !== 'find'; for (const v of ['train', 'play', 'open', 'add', 'deck']) { $('v-' + v).hidden = v !== view; v === (view === 'find' ? 'deck' : view === 'live' || view === 'watch' ? 'play' : view) ? $('n-' + v).setAttribute('aria-current', 'page') : $('n-' + v).removeAttribute('aria-current'); }
   if (view === 'play') game?.show(); if (view === 'train' && (!tr || tr.stage === 'idle')) nextCard(); refresh();
 }
 function refresh() {
@@ -330,7 +331,7 @@ function openGame(g) {
   let pos; try { pos = positions(g.pgn); } catch (e) { $('perr').textContent = e.message; $('perr').scrollIntoView({ block: 'center' }); return; }
   if (pos.length < 2) return $('perr').textContent = 'That PGN has no moves in it.';
   const sample = g.white === 'Sample opponent'; begin({ g, pos, me: sample ? 'b' : mine(g) || 'w', sample });
-  if (!sample) { if (!online.has(g.id)) { const { id, reviewed, ...d } = g; save('games', id, d); } if (!done.has(g.id)) save('done', g.id, 1); }
+  if (!sample && !/^\[Event "Bot match"/.test(g.pgn)) { if (!online.has(g.id)) { const { id, reviewed, ...d } = g; save('games', id, d); } if (!done.has(g.id)) save('done', g.id, 1); }
   scan();
 }
 function openFen(fen) {
@@ -359,14 +360,17 @@ function drawReview() {
   graph(); drawCoach();
 }
 /* The chosen coach comments on the move that led to the position on the board. */
-const VOICE = { ginger: ['Show me the game. I want blood on the board.', 'I would go for this: '], maisey: ['Let us creep through this game together.', 'Here is what I would sneak in: '], ged: ['Take your time. Step through the game and I will talk you through each move.', 'I would calmly play '] };
+const VOICE = { ginger: ['Show me the game. I want blood on the board.', 'I would go for this: '], maisey: ['Let us creep through this game together.', 'Here is what I would sneak in: '], mittens: ['Hello. Let us look at your game. Do not be scared.', 'I would softly play '], badminton: ['Rackets ready! Let us replay this match shot by shot.', 'My shot here is '], ged: ['Take your time. Step through the game and I will talk you through each move.', 'I would calmly play '] };
+// One coach per game: the first choice is kept with the game.
+const coachMap = () => { try { return JSON.parse(getPref('coachof')) || []; } catch { return []; } }, coachOf = id => coachMap().find(x => x[0] === id)?.[1], keepCoach = (id, c) => { if (!coachOf(id)) setPref('coachof', JSON.stringify([...coachMap(), [id, c]].slice(-200))); };
 let coachT; const coaches = BOTS.filter(b => b.style);
 async function drawCoach() {
   const e = $('rcoach'), r = rv, i = r.ply; clearTimeout(coachT); if (!r.g) return e.innerHTML = '';
-  const k = coaches.find(b => b.id === getPref('coach')) || coaches.find(b => b.id === 'ged'), who = coaches.map(b => `<button data-a="coach" data-c="${b.id}" aria-pressed="${b === k}" aria-label="${b.name}">${game.face(b)}<small>${b.name}</small></button>`).join('');
-  const say = h => { e.innerHTML = `<h3>Your coach</h3><div class="pickcoach">${who}</div><div class="say" role="status">${h}</div>`; }, now = () => rv === r && r.ply === i;
+  const k = coaches.find(b => b.id === coachOf(r.g.id));
+  if (!k) { e.innerHTML = `<h3>Choose your coach</h3><p>You get one coach per game, and you can’t switch after. They are all equally strong.</p><div class="pickcoach">${coaches.map(b => `<button data-a="coach" data-c="${b.id}">${game.face(b)}<small>${b.name}</small></button>`).join('')}</div>`; return; }
+  const say = h => { e.innerHTML = `<div class="mycoach">${game.face(k)}<h3>${k.name}, your coach for this game</h3></div><div class="say" role="status">${h}</div>`; }, now = () => rv === r && r.ply === i;
   // What the coach adds when a brilliant move was on: right before it was your turn to play it, and right after.
-  const spot = (f, b = f && f.played.uci === f.best[0].uci) => f ? `<p class="best"><b class="tone">${b ? `${esc(f.best[0].san)} is brilliant!` : `There was a brilliant move here: ${esc(f.best[0].san)}.`}</b> ${b ? 'You saw it.' : k.style === 'ginger' ? 'You had them, and you let them go!' : k.style === 'maisey' ? 'Such a lovely trap, and nobody sprang it.' : 'It is hard to see, so let’s look at it together.'}</p><div class="row"><button class="go" data-a="brill" data-i="${f.ply}">Show me why</button></div>` : '';
+  const spot = (f, b = f && f.played.uci === f.best[0].uci) => f ? `<p class="best"><b class="tone">${b ? `${esc(f.best[0].san)} is brilliant!` : `There was a brilliant move here: ${esc(f.best[0].san)}.`}</b> ${b ? 'You saw it.' : k.style === 'ginger' ? 'You had them, and you let them go!' : k.style === 'maisey' ? 'Such a lovely trap, and nobody sprang it.' : k.style === 'mittens' ? 'So close. It would have been over so gently.' : k.style === 'badminton' ? 'An open court, and nobody hit the smash!' : 'It is hard to see, so let’s look at it together.'}</p><div class="row"><button class="go" data-a="brill" data-i="${f.ply}">Show me why</button></div>` : '';
   if (!i) return say(`<p>${VOICE[k.style][0]}</p>${r.brills?.length ? `<p>I found ${plural(r.brills.length, 'brilliant move')} for you in this game. ${r.brills.length > 1 ? 'They are' : 'It is'} in the list below.</p>` : ''}`);
   const p = r.pos[i], fen = r.pos[i - 1].fen, own = side(fen) === r.me; r.notes ||= {};
   if (!r.notes[i]) {
@@ -533,7 +537,7 @@ const acts = {
   playon: () => { const d = $('dlg'), f = d.dataset.fen, b = $('obot').value, m = $('ome').value; const s = $('ostart'); d.close(); takeOver(s?.value === 'before' ? d.dataset.before : f, b, m); }, fromhere: () => {
     const { d, pos, ply, me, found } = rv, p = pos[ply]; if (d || !p.san) return playFrom((d || p).fen, me);
     playFrom(p.fen, me, { fen: pos[ply - 1].fen, san: num(pos[ply - 1].fen, p.san), first: found.some(f => f.ply === ply - 1) });
-  }, coach: b => { setPref('coach', b.dataset.c); drawCoach(); },
+  }, coach: b => { setPref('coach', b.dataset.c); keepCoach(rv.g.id, b.dataset.c); drawCoach(); },
   pmode: b => { mode = b.dataset.m; deckN = 48; drawDeck(); }, findgo: startFind, playfind: b => { const L = findList().map(([id]) => id); puz.start(L.slice(L.indexOf(b.dataset.id))); location.hash = 'find'; },
   playall: () => { if (mode !== 'danger') { puz.start(findList().map(([id]) => id)); return location.hash = 'find'; } flushNote(); queue = deckList().map(([id]) => id); location.hash = 'train'; nextCard(); scrollTo(0, 0); },
   extra: () => { flushNote(); nextCard(null, true); scrollTo(0, 0); },
@@ -570,15 +574,17 @@ function playFrom(fen, me, from) {
 }
 let game = null;
 const setPref = (k, v) => { try { localStorage.setItem('bt-set:' + k, v); } catch {} }, getPref = k => { try { return localStorage.getItem('bt-set:' + k); } catch { return null; } };
-let people = null; const reports = () => settings.reports();
+let people = null, watch = null; const reports = () => settings.reports();
 $('rreport').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) rv?.rep?.click(b); });
-const settings = initSettings({ get: getPref, set: setPref, changed: () => { refresh(); game.redraw(); people.redraw(); } });
+const settings = initSettings({ get: getPref, set: setPref, changed: () => { refresh(); game.redraw(); people.redraw(); watch.redraw(); } });
 const voices = initRecord({ esc, toast, volume: () => settings.talk().volume || .8 });
+// Opening a game from a coach's button picks that coach, unless the game already has one.
+const chosen = () => { const id = rv?.g?.id, want = getPref('coach') || 'ged', has = id && coachOf(id); if (!id) return; if (has && has !== want) toast(`${coaches.find(b => b.id === has)?.name} is already the coach for this game.`); keepCoach(id, want); drawCoach(); };
 // told: the game has just had its report, so the review doesn't repeat it.
-const reviewGame = (pgn, me) => { openGame(head(pgn)); if (!rv) return; rv.told = true; if (rv.me !== me) { rv.me = me; drawHead(); drawEdit(); drawReview(); scan(); } };
+const reviewGame = (pgn, me) => { openGame(head(pgn)); if (!rv) return; rv.told = true; chosen(); if (rv.me !== me) { rv.me = me; drawHead(); drawEdit(); drawReview(); scan(); } };
 game = initPlay({ recs: () => getPref('recs') !== '0', setRecs: v => setPref('recs', v ? '1' : '0'), reports, playFrom, analysing: () => !!rv?.g, people: () => people.panel(), connect: () => people.connect(), premoves: () => getPref('pre') !== '0', talk: () => settings.talk(), esc, toast, games: () => readKey(key('play')), save: (id, d) => save('play', id, d), clear: () => localStorage.removeItem(key('play')), current: () => readKey(key('playing')).id, setCurrent: id => { try { localStorage.setItem(key('playing'), JSON.stringify({ id })); } catch {} }, player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
   saveCard: (d, g, me) => { const id = cardId(d), old = cards.get(id); save('cards', id, makeCard(withSaved(d), g, me, old?.note || '', old)); },
-  solved: id => { const f = finds.get(id); if (f) save('finds', id, { ...f, solved: true }); }, coach: () => getPref('coach') || 'ged', setCoach: v => setPref('coach', v), open: id => { const g = allGames().find(g => g.id === id); g && openGame(g); },
+  solved: id => { const f = finds.get(id); if (f) save('finds', id, { ...f, solved: true }); }, coach: () => getPref('coach') || 'ged', setCoach: v => setPref('coach', v), open: id => { const g = allGames().find(g => g.id === id); if (g) { openGame(g); chosen(); } },
   recent: () => allGames().sort((a, b) => stamp(b).localeCompare(stamp(a))).slice(0, 5).map(g => ({ id: g.id, white: g.white, black: g.black, info: [outcome(g), fmtDate(g.date), g.opening].filter(Boolean).join(', ') })),
   review: reviewGame });
 
@@ -587,6 +593,7 @@ people = initPeople({ reports, playFrom, esc, toast, premoves: () => getPref('pr
   show: () => { if (location.hash === '#live') route(); else location.hash = 'live'; scrollTo(0, 0); }, leave: () => { location.hash = 'play'; game.people(); }, refreshGames: () => { location.hash = 'add'; refreshGames(); },
   // Everything that uses the engine stops when a game against a person begins.
   quiet: () => { stopScan(); if (rv) closeReview(); game.park(); if ($('dlg').open) $('dlg').close(); engine.stopAll(); } });
+watch = initWatch({ esc, face: (b, big) => game.face(b, big), options: () => game.options(), coachPick: (a, b) => game.coachPick(a, b), setCoach: v => setPref('coach', v), review: reviewGame, playFrom, talk: () => settings.talk(), blocked: () => people.playing() || liveNow(), back: () => location.hash = 'play', get: getPref, set: setPref });
 const openings = initOpenings({ last: () => getPref('bot'), esc, toast, bots: () => game.options(), play: takeOver, playFrom, blocked: () => people.playing() || liveNow() });
 engine.blocked = () => people.playing() || liveNow();
 

@@ -29,7 +29,7 @@ export function initPlay(app) {
     const text = lineFor(g.bot, when, g.evil); if (!text) return; g.said = n; g.say = text; if (t.voice) speak(g.bot, text, { evil: g.evil, volume: t.volume });
   }
   // Shown when any game ends: tap a coach to go through the game with them.
-  const coachPick = (attr, act) => `<h3 class="after">Go through this game with a coach</h3><div class="pickcoach">${BOTS.filter(b => b.style).map(b => `<button data-${attr}="${act}" data-c="${b.id}">${face(b)}<small>${b.name}</small></button>`).join('')}</div>`;
+  const coachPick = (attr, act) => `<h3 class="after">Go through this game with a coach</h3><p class="dim">You get one coach per game, so choose well. They are all equally strong.</p><div class="pickcoach">${BOTS.filter(b => b.style).map(b => `<button data-${attr}="${act}" data-c="${b.id}">${face(b)}<small>${b.name}</small></button>`).join('')}</div>`;
   // The report on a finished game. It starts by itself unless that is switched off in Settings.
   let rep = null, peek = null; // peek: the move from the report shown on the board, {fen, uci}
   const noReport = () => { rep?.stop(); rep = peek = null; };
@@ -77,7 +77,7 @@ export function initPlay(app) {
     const last = BOTS.find(b => b.id === app.last() && !b.retired); tab ||= last?.coach ? 'coaches' : 'bots';
     const an = tab === 'analyse', ppl = tab === 'people', L = BOTS.filter(b => !b.retired && !!b.coach === (tab !== 'bots')), on = (an && L.find(b => b.id === app.coach()) || L.find(b => b === last) || L.find(b => b.id === 'nora') || L[0]).id;
     const card = b => `<label class="bot"><input type="radio" name="bot" value="${b.id}" ${b.id === on ? 'checked' : ''}>${face(b)}<span><b>${b.name}</b><small>${b.level}. Evil mode ${b.wrath.elo || b.wrath.about}</small><small>${b.about}</small></span></label>`, pick = (t, label, small) => `<button data-p="tab" data-t="${t}" aria-pressed="${tab === t}">${label}<small>${small}</small></button>`;
-    $('pp').innerHTML = `<h2>Play a game</h2><div id="psaved"></div><div class="modes">${pick('bots', 'Play against bots', 'From easy to strong')}${pick('coaches', 'Play against coaches', 'Strong, with advice as you play')}${pick('people', 'Play real people', 'On Lichess or Chess.com')}${pick('openings', 'Play any opening', 'Every opening and gambit, with the moves')}${pick('analyse', 'Analyse with a coach', 'Go through any game, move by move')}</div>${ppl ? `<div id="people">${app.people()}</div>` : ''}<p ${ppl ? 'hidden' : ''}>${an ? 'Pick your coach, then a game. You can switch coach at any time.' : tab === 'bots' ? 'Each move you make is rated straight away.' : 'Each move is rated. After a mistake, your coach explains it and lets you take it back. Ask for advice on any move.'}</p>${ppl ? '' : L.map(card).join('')}${an ? analyseList() : ''}<div class="row startbar" ${an || ppl ? 'hidden' : ''}><select id="pcol" aria-label="Your colour"><option value="w">I play White</option><option value="b">I play Black</option><option value="r">Random colour</option></select><button class="go" data-p="start">Start game</button></div>`; drawSaved();
+    $('pp').innerHTML = `<h2>Play a game</h2><div id="psaved"></div><div class="modes">${pick('bots', 'Play against bots', 'From easy to strong')}${pick('coaches', 'Play against coaches', 'Strong, with advice as you play')}${pick('people', 'Play real people', 'On Lichess or Chess.com')}${pick('openings', 'Play any opening', 'Every opening and gambit, with the moves')}${pick('watch', 'Watch a match', 'Any two bots or coaches')}${pick('analyse', 'Analyse with a coach', 'Go through any game, move by move')}</div>${ppl ? `<div id="people">${app.people()}</div>` : ''}<p ${ppl ? 'hidden' : ''}>${an ? 'Pick one coach, then a game. That coach stays with the game, and they are all equally strong.' : tab === 'bots' ? 'Each move you make is rated straight away.' : 'Each move is rated. After a mistake, your coach explains it and lets you take it back. Ask for advice on any move.'}</p>${ppl ? '' : L.map(card).join('')}${an ? analyseList() : ''}<div class="row startbar" ${an || ppl ? 'hidden' : ''}><select id="pcol" aria-label="Your colour"><option value="w">I play White</option><option value="b">I play Black</option><option value="r">Random colour</option></select><button class="go" data-p="start">Start game</button></div>`; drawSaved();
   }
   function drawPanel() {
     const b = bot(), mv = [...g.moves].reverse().find(m => m.rate), think = g.stage === 'bot' ? 'is thinking…' : g.stage === 'rate' ? 'Rating your move…' : g.stage === 'pause' ? '' : g.over ? '' : 'Your move.';
@@ -89,7 +89,7 @@ export function initPlay(app) {
       if (mv && g.stage !== 'rate') h += `<div class="rate ${mv.rate}" role="status"><b>${RATE[mv.rate]}: ${esc(mv.san)}</b>${mv.why && (b.coach || g.why) ? `<p>${b.coach && /mistake|blunder/.test(mv.rate) && ouch(b.style) ? ouch(b.style) + ' ' : ''}${esc(mv.why)}${mv.better ? ` Better was ${esc(mv.better)}.` : ''}${mv.plan ? ' ' + esc(mv.plan) : ''}</p>` : mv.plan ? `<p>${esc(mv.plan)}</p>` : ''}${mv.why && !b.coach && !g.why ? '<button data-p="why">Why?</button>' : ''}</div>`;
       h += recBox();
       if (g.stage === 'pause') h += `<div class="row"><button class="go" data-p="takeback">Take it back (1 life)</button><button data-p="playon">Play on</button><button data-p="leave">Leave for later</button></div>${mv.reply?.length ? app.lineHtml('p', 'What happens', chess().fen(), mv.reply) : ''}`;
-      else h += `${g.stage === 'you' && g.advice ? `<div class="advice">${g.advice.map(a => { const k = BOTS.find(b => b.id === a.by); return `<div>${face(k)}<p><b>${k.name}: ${esc(a.san)}</b><br>${esc(a.text)}</p></div>`; }).join('')}${g.advice.length === 1 ? '<button data-p="others">Ask the other coaches</button>' : ''}</div>` : ''}<div class="row">${b.style && g.stage === 'you' && !g.advice ? '<button class="go" data-p="advice">Ask for advice</button>' : ''}${b.coach && g.stage === 'you' && !g.advice ? `<button data-p="hint" ${g.hint ? 'disabled' : ''}>Hint</button>` : ''}${g.stage === 'you' && !g.evil && canUndo() ? '<button data-p="takeback">Take back (1 life)</button>' : ''}${g.pre ? `<button class="go" data-p="unpre">Cancel premove</button>` : ''}<button data-p="resign">${g.sure ? 'Tap again to resign' : 'Resign'}</button><button data-p="reset">${g.wipe ? 'Tap again to reset' : 'Reset match'}</button><button data-p="leave">Leave for later</button></div>`;
+      else h += `${g.stage === 'you' && g.advice ? `<div class="advice">${g.advice.map(a => { const k = BOTS.find(b => b.id === a.by); return `<div>${face(k)}<p><b>${k.name}: ${esc(a.san)}</b><br>${esc(a.text)}</p></div>`; }).join('')}</div>` : ''}<div class="row">${b.style && g.stage === 'you' && !g.advice ? '<button class="go" data-p="advice">Ask for advice</button>' : ''}${b.coach && g.stage === 'you' && !g.advice ? `<button data-p="hint" ${g.hint ? 'disabled' : ''}>Hint</button>` : ''}${g.stage === 'you' && !g.evil && canUndo() ? '<button data-p="takeback">Take back (1 life)</button>' : ''}${g.pre ? `<button class="go" data-p="unpre">Cancel premove</button>` : ''}<button data-p="resign">${g.sure ? 'Tap again to resign' : 'Resign'}</button><button data-p="reset">${g.wipe ? 'Tap again to reset' : 'Reset match'}</button><button data-p="leave">Leave for later</button></div>`;
       h += moveList();
     }
     $('pp').innerHTML = h;
@@ -128,7 +128,7 @@ export function initPlay(app) {
   async function next() {
     const x = g, c = chess(), over = ended(c); g.hint = null; g.err = null; g.advice = g.recs = null;
     if (over) { g.over = over; g.stage = 'over'; if (g.from && /^You win/.test(over)) { g.over = 'You turned it around and won by checkmate!'; app.solved(g.from); } say(/^You (win|turned)/.test(g.over) ? 'lose' : /^Draw/.test(g.over) ? 'draw' : 'win'); store(); return draw(); }
-    if (c.turn() === g.me) { g.stage = 'you'; g.before = evalAt(c.fen(), bot().style ? { ms: bot().deep ? 1500 : 800, mpv: 8, tag: 'play' } : { ms: 500, mpv: 3, tag: 'play' });
+    if (c.turn() === g.me) { g.stage = 'you'; g.before = evalAt(c.fen(), bot().style ? { ms: 1500, mpv: 8, tag: 'play' } : { ms: 500, mpv: 3, tag: 'play' });
       if (!g.pre) { draw(); return recommend(); }
       const m = c.moves({ verbose: true }).find(m => m.from + m.to === g.pre && (!m.promotion || m.promotion === 'q')); g.pre = null;
       if (m && app.premoves()) return onMove(m.from + m.to + (m.promotion || '')); app.toast('Your premove was no longer possible.'); draw(); return recommend(); }
@@ -141,11 +141,11 @@ export function initPlay(app) {
     if (g.stage !== 'you') { g.pre = uci; return draw(); }
     const x = g, c = chess(), fen = c.fen(), p = play(fen, uci), m = { uci, san: p.san }; g.moves.push(m); g.stage = 'rate'; g.hint = null; g.sure = g.wipe = false; store(); draw();
     let a = await g.before; if (!live(x)) return; a ||= await evalAt(fen, { ms: 500, mpv: 3, tag: 'play' });
-    const b = p.mate ? [{ mate: -0.5, pv: [] }] : await evalAt(p.fen, { ms: bot().deep ? 1000 : 450, tag: 'play' }); if (!live(x) || g.over) return;
+    const b = p.mate ? [{ mate: -0.5, pv: [] }] : await evalAt(p.fen, { ms: bot().style ? 1000 : 450, tag: 'play' }); if (!live(x) || g.over) return;
     if (a && b) rate(m, a, b, p); store(); if (!p.over) { const slip = /mistake|blunder/.test(m.rate); if (/x/.test(p.san) && !slip) say('hurt', .5); else if (slip) say('slip', .5); else if (m.rate === 'best' && g.moves.length > 8) say('good', .2); }
     if (bot().coach && /mistake|blunder/.test(m.rate)) { g.stage = 'pause'; g.pre = null; return draw(); } next();
   }
-  function rate(m, a, b, p) { const r = judge(chess2(), m.uci, p, a, b, bot().name); if (!bot().deep) delete r.plan; Object.assign(m, r); }
+  function rate(m, a, b, p) { const r = judge(chess2(), m.uci, p, a, b, bot().name); if (!bot().style) delete r.plan; Object.assign(m, r); }
   async function counsel(ids) {
     const x = g, n = g.moves.length, a = await g.before; if (!live(x) || g.moves.length !== n || g.stage !== 'you') return; if (!a?.[0]) return app.toast('The engine stopped answering. Try again.');
     g.advice = ids.map(id => ({ by: id, ...advise(BOTS.find(b => b.id === id).style, chess().fen(), a) })); draw();
@@ -174,8 +174,8 @@ export function initPlay(app) {
     analysis: () => { leave(); app.go('add'); }, recs: b => { app.setRecs(b.checked); draw(); if (b.checked && !g.recs) recommend(); }, why: () => { g.why = true; drawPanel(); }, playon: () => next(), takeback: takeBack, retry: () => next(),
     unpre: () => board.onCancel(),
     analyse: b => { app.setCoach(document.querySelector('[name=bot]:checked').value); app.open(b.dataset.id); }, othergame: () => { app.setCoach(document.querySelector('[name=bot]:checked').value); app.go('add'); },
-    tab: b => { if (b.dataset.t === 'openings') return app.go('open'); tab = b.dataset.t; const y = scrollY; drawPick(); scrollTo(0, y); if (tab === 'people') app.connect(); },
-    advice: () => counsel([bot().id]), others: () => counsel([bot().id, ...BOTS.filter(b => b.style && b.id !== g.bot).map(b => b.id)]),
+    tab: b => { if (b.dataset.t === 'openings') return app.go('open'); if (b.dataset.t === 'watch') return app.go('watch'); tab = b.dataset.t; const y = scrollY; drawPick(); scrollTo(0, y); if (tab === 'people') app.connect(); },
+    advice: () => counsel([bot().id]),
     hint: async () => { const x = g, n = g.moves.length, a = await g.before; if (a && live(x) && g.moves.length === n) { g.hint = a[0].pv[0].slice(0, 2); draw(); } },
     resign: () => { if (!g.sure) { g.sure = true; return drawPanel(); } engine.cancel('play'); g.over = `You resigned. ${bot().name} wins.`; g.stage = 'over'; g.sure = false; say('win'); store(); draw(); }, tocards: () => g.saving || toCards(), review: b => { app.setCoach(b.dataset.c); app.review(pgn(), g.me); }
   };

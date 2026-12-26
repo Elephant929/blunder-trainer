@@ -27,6 +27,16 @@ const COACH = {
     say: f => f.take ? `Take the ${NAME[f.take]} while they are looking the other way.` : f.target ? `It sneaks up on the ${NAME[f.target.type]} on ${f.target.square}. See if they notice.` : f.check ? 'A little check, just to annoy them.' : 'Quiet and sneaky. Wait for them to slip.',
     ouch: 'Purr. I was waiting for that.'
   },
+  mittens: {
+    like: f => (f.near ? 3 : 0) + (f.check || f.take ? 0 : 2) + Math.min(2, f.press.length) + Math.max(-1, Math.min(2, f.scope * .3)),
+    say: f => { const p = f.press[0]; return f.check ? 'A tiny tap on the king. Check.' : f.take ? `Take the ${NAME[f.take]}. Softly.` : f.near ? 'One soft paw closer to the king.' : p ? `It leans on the ${NAME[p.type]} on ${p.square}. Now keep leaning.` : f.scope > 0 ? 'It covers more squares. Fewer places for them to hide.' : 'A quiet little move. They will not even worry.'; },
+    ouch: 'Aww. That will hurt in a minute.'
+  },
+  badminton: {
+    like: f => (f.check ? 3 : 0) + (f.target ? 3 + VAL[f.target.type] * .2 : 0) + Math.min(2, f.press.length) * 1.5 + (f.out ? 2 : 0),
+    say: f => { const p = f.press[0]; return f.check ? 'Smash! Check, and the king has to run.' : f.target ? `Drop shot! The ${NAME[f.target.type]} on ${f.target.square} has to move.` : f.take ? `Kill shot. Take the ${NAME[f.take]}.` : p ? `Play it at the ${NAME[p.type]} on ${p.square} and make them run.` : f.out ? 'Quick feet! Get this piece into the rally.' : f.castle ? 'Back to the middle of the court. King safe, ready for the next shot.' : 'Keep the rally going. Good shot, good position.'; },
+    ouch: 'Out! That one landed over the line.'
+  },
   ged: {
     like: f => (f.castle ? 5 : 0) + Math.min(2, f.press.length) * 2 + (f.out ? 2 : 0) + (f.centre ? 1 : 0) + Math.max(-2, Math.min(4, f.scope * .5)),
     say: f => {
