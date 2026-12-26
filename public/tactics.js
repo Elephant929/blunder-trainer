@@ -38,16 +38,17 @@ const uniq = l => { const s = new Set(); return l.filter(x => x?.pv?.[0] && !s.h
 
 // Looks at one side's moves. Returns [{type:'best'|'brill', ...}], or null if the engine stopped or live() turned false.
 // 'back' puzzles are about losing positions: either one move turns the game around, or (out: true) you play it out against a bot.
-export async function findPuzzles(pos, me, { tag, live = () => true, onMove = () => {} } = {}) {
+export async function findPuzzles(pos, me, { tag, live = () => true, onMove = () => {}, only } = {}) {
   const n = pos.length, found = []; let was = null, out = null; // was: winning chances at this side's last turn
   for (let i = 0; i < n - 1; i++) {
     if (side(pos[i].fen) !== me || i < 6) continue; onMove(i, n);
     const { fen } = pos[i], legal = new Chess(fen).moves().length; if (legal < 5) continue;
     const quick = await evalAt(fen, { ms: 170, mpv: 3, tag }); if (!live() || !quick) return null;
     const q = uniq(quick), w = winPct(q[0]), before = was; was = w; if (q.length < 2) continue;
-    if (!out && i >= 10 && w >= 6 && w <= 28) out = { type: 'back', out: true, ply: i, fen, last: pos[i].uci || null, best: [{ uci: q[0].pv[0], san: play(fen, q[0].pv[0]).san }], pv: q[0].pv.slice(0, 7), played: { uci: pos[i + 1].uci, san: pos[i + 1].san }, w: +w.toFixed(1), next: +winPct(q[1]).toFixed(1) };
+    if (!only && !out && i >= 10 && w >= 6 && w <= 28) out = { type: 'back', out: true, ply: i, fen, last: pos[i].uci || null, best: [{ uci: q[0].pv[0], san: play(fen, q[0].pv[0]).san }], pv: q[0].pv.slice(0, 7), played: { uci: pos[i + 1].uci, san: pos[i + 1].san }, w: +w.toFixed(1), next: +winPct(q[1]).toFixed(1) };
     if (w < 32) continue;
     const near = q.filter(l => w - winPct(l) < 3), sac = near.find(l => gives(fen, l.pv[0])), gap = w - winPct(q[1]);
+    if (only && !(sac && w >= 50)) continue;
     if (!(sac && w >= 50) && gap < (before != null && before <= 30 ? 7 : 9)) continue;
     const deep = await evalAt(fen, { ms: 900, mpv: 3, tag }); if (!live() || !deep) return null;
     const d = uniq(deep), v = winPct(d[0]), next = d[1] ? winPct(d[1]) : 0, prev = pos[i].uci, best = d[0].pv[0], played = pos[i + 1];
@@ -60,6 +61,7 @@ export async function findPuzzles(pos, me, { tag, live = () => true, onMove = ()
     const again = b && found.some(f => f.type === 'brill' && f.best[0].uci === b.pv[0]); // the same idea a move later
     if (again) continue;
     if (b && v >= 55 && next < 95 && other < 92 && v - other >= 5) { found.push({ type: 'brill', ...base(b), gives: gives(fen, b.pv[0]), other: +other.toFixed(1) }); continue; }
+    if (only) continue;
     // Taking straight back, or making a queen, is too easy to be a puzzle.
     const back = prev && best.slice(2, 4) === prev.slice(2, 4) && VAL[new Chess(fen).get(best.slice(2, 4))?.type];
     if (before != null && before <= 30 && v >= 45 && v - next >= 8) { found.push({ type: 'back', before: +before.toFixed(1), ...base(d[0]) }); continue; }

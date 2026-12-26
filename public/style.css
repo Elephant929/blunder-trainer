@@ -92,3 +92,5 @@ input[type=color]{width:48px;height:44px;padding:3px;flex:none}#ownrow{margin-to
 .bubble{position:relative;background:var(--soft);border-radius:12px;padding:10px 14px;margin:2px 0 14px;font-weight:500}.bubble::before{content:"";position:absolute;left:22px;top:-8px;border:8px solid transparent;border-top:0;border-bottom-color:var(--soft)}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pair label{font-weight:400}.pair select{width:100%;margin-top:4px}
 .panel,.wrap{zoom:var(--tx,1)}
+.brill #rhead,.brill #rcoach,.brill #redit,.brill #rlist,.brill .steps{display:none!important}.brilliant{border-left:5px solid var(--sun)}
+.after{margin-top:22px}#stext h3{margin-top:18px}#sbox .row{margin-bottom:6px}#sbox .row button{flex:1}

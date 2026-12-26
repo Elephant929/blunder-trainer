@@ -4,6 +4,7 @@ import { engine, winPct } from './engine.js';
 import { play, side, evalAt, analyse, findMistakes, drop, roomy } from './analysis.js';
 import { state, setState, call, pinKey } from './sync.js';
 import { initFinds } from './finds.js';
+import { tellStory } from './story.js';
 import { findPuzzles } from './tactics.js';
 import { advise, judge, RATE } from './coaches.js';
 import { BOTS } from './bots.js';
@@ -333,7 +334,15 @@ function openFen(fen) {
   begin({ g: null, pos: [{ fen }], me: side(fen), mode: 'wrong' });
 }
 function begin(o) { stopReview(); rv = { ply: 0, found: [], evals: [], tag: 'scan', ...o }; $('import').hidden = true; $('review').hidden = false; if (view !== 'add') location.hash = 'add'; drawHead(); drawReview(); drawEdit(); drawList(); scrollTo(0, 0); }
-function stopReview() { engine.cancel('scan'); engine.cancel('edit'); engine.cancel('coach'); if (rv) rv.gone = true; rv = null; }
+function stopReview() { engine.cancel('scan'); engine.cancel('edit'); engine.cancel('coach'); engine.cancel('brill'); shutBrill(); if (rv) rv.gone = true; rv = null; }
+// Brilliant moves found in the open game. A coach points them out, and this shows one in full.
+let brillStory = null;
+function shutBrill() { brillStory?.stop(); brillStory = null; $('review').classList.remove('brill'); $('rbrill').innerHTML = ''; }
+function openBrill(f) {
+  const r = rv; step(f.ply); $('review').classList.add('brill'); const own = f.played.uci === f.best[0].uci;
+  brillStory = tellStory({ root: $('rbrill'), board: rb, f, flip: r.me === 'b', esc, top: `<h2>${own ? 'You played a brilliant move' : 'You could have played a brilliant move'}: ${esc(num(f.fen, f.best[0].san))}</h2>`, foot: '<div class="row"><button data-a="shutbrill">Back to the game</button></div>' }); scrollTo({ top: 0, behavior: 'smooth' });
+}
+const brillAt = i => rv.brills?.find(f => f.ply === i);
 function closeReview() { stopReview(); $('review').hidden = true; $('import').hidden = false; $('paste').value = ''; drawGames(); }
 function drawHead() {
   const { g, me } = rv; $('rhead').innerHTML = `<div class="row" style="margin-top:0"><button data-a="close">‹ All games</button></div>` + (g ? `<h2>${esc(g.white)} – ${esc(g.black)}</h2><p class="dim">${esc([g.result, fmtDate(g.date), g.opening].filter(Boolean).join(', '))}</p><p id="prog" role="status"></p><div class="bar" id="pbar"><i></i></div><canvas id="graph" hidden role="img" aria-label="Your winning chances through the game"></canvas><label for="me">You played</label><select id="me"><option value="w" ${me === 'w' ? 'selected' : ''}>White (${esc(g.white)})</option><option value="b" ${me === 'b' ? 'selected' : ''}>Black (${esc(g.black)})</option></select>` : `<h2>${sideName(me)} to move</h2>`);
@@ -352,7 +361,9 @@ async function drawCoach() {
   const e = $('rcoach'), r = rv, i = r.ply; clearTimeout(coachT); if (!r.g) return e.innerHTML = '';
   const k = coaches.find(b => b.id === getPref('coach')) || coaches.find(b => b.id === 'ged'), who = coaches.map(b => `<button data-a="coach" data-c="${b.id}" aria-pressed="${b === k}" aria-label="${b.name}">${game.face(b)}<small>${b.name}</small></button>`).join('');
   const say = h => { e.innerHTML = `<h3>Your coach</h3><div class="pickcoach">${who}</div><div class="say" role="status">${h}</div>`; }, now = () => rv === r && r.ply === i;
-  if (!i) return say(`<p>${VOICE[k.style][0]}</p>`);
+  // What the coach adds when a brilliant move was on: right before it was your turn to play it, and right after.
+  const spot = (f, b = f && f.played.uci === f.best[0].uci) => f ? `<p class="best"><b class="tone">${b ? `${esc(f.best[0].san)} is brilliant!` : `There was a brilliant move here: ${esc(f.best[0].san)}.`}</b> ${b ? 'You saw it.' : k.style === 'ginger' ? 'You had them, and you let them go!' : k.style === 'maisey' ? 'Such a lovely trap, and nobody sprang it.' : 'It is hard to see, so let’s look at it together.'}</p><div class="row"><button class="go" data-a="brill" data-i="${f.ply}">Show me why</button></div>` : '';
+  if (!i) return say(`<p>${VOICE[k.style][0]}</p>${r.brills?.length ? `<p>I found ${plural(r.brills.length, 'brilliant move')} for you in this game. ${r.brills.length > 1 ? 'They are' : 'It is'} in the list below.</p>` : ''}`);
   const p = r.pos[i], fen = r.pos[i - 1].fen, own = side(fen) === r.me; r.notes ||= {};
   if (!r.notes[i]) {
     say(`<p>Looking at ${esc(num(fen, p.san))}…</p>`); await new Promise(f => coachT = setTimeout(f, 250)); if (!now()) return;
@@ -360,7 +371,7 @@ async function drawCoach() {
     if (!now()) return; if (!a?.[0] || !b?.[0]) return say('<p>The engine stopped answering. Step to another move and back to try again.</p>'); r.notes[i] = { a, v: judge(fen, p.uci, q, a, b, own ? 'your opponent' : 'you') }; return drawCoach();
   }
   const { a, v } = r.notes[i], bad = v.why, t = advise(k.style, fen, a), same = t.uci === p.uci;
-  say(`<p class="${v.rate}"><b class="tone">${own ? 'Your move' : 'Their move'}, ${esc(num(fen, p.san))}: ${RATE[v.rate].toLowerCase()}.</b></p><p>${own && /mistake|blunder/.test(v.rate) && k.style === 'ged' ? 'Let’s look at that one. ' : ''}${esc(bad ? `${v.why} ${own ? 'Better was' : 'They had'} ${v.better}. ${v.plan || ''}` : v.plan || 'It keeps the position steady.')}</p>${same ? `<p>That is my choice too.</p>` : `<p>${VOICE[k.style][1]}<b>${esc(t.san)}</b>. ${esc(t.text)}</p>`}`);
+  say(`<p class="${v.rate}"><b class="tone">${own ? 'Your move' : 'Their move'}, ${esc(num(fen, p.san))}: ${RATE[v.rate].toLowerCase()}.</b></p><p>${own && /mistake|blunder/.test(v.rate) && k.style === 'ged' ? 'Let’s look at that one. ' : ''}${esc(bad ? `${v.why} ${own ? 'Better was' : 'They had'} ${v.better}. ${v.plan || ''}` : v.plan || 'It keeps the position steady.')}</p>${same ? `<p>That is my choice too.</p>` : `<p>${VOICE[k.style][1]}<b>${esc(t.san)}</b>. ${esc(t.text)}</p>`}${spot(own && brillAt(i - 1))}`);
 }
 async function scan() {
   const r = rv; engine.cancel('scan'); const run = r.run = {}, live = () => rv === r && r.run === run, prog = (t, f) => { $('prog').textContent = t; $('pbar').hidden = f == null; $('pbar').firstChild.style.width = (f || 0) * 100 + '%'; };
@@ -371,11 +382,14 @@ async function scan() {
   if (!live()) return; if (!found) return prog('The check stopped early. Open the game again to restart it.');
   const b = found.filter(f => drop(f) >= 20).length, m = found.length - b;
   prog(found.length ? `Found ${[b && plural(b, 'blunder'), m && plural(m, 'mistake')].filter(Boolean).join(' and ')} of yours.` : 'No clear mistakes of yours in this game. You can still add any move yourself.'); drawList(); graph();
+  const summary = $('prog').textContent; prog(summary + ' Now looking for brilliant moves…', 0);
+  const br = await findPuzzles(r.pos, r.me, { tag: 'brill', only: true, live, onMove: (i, n) => prog(summary + ' Now looking for brilliant moves…', i / n) }); if (!live()) return;
+  r.brills = br || []; prog(summary + (!br ? '' : br.length ? ` ${br.length > 1 ? `${br.length} brilliant moves were` : 'A brilliant move was'} there for you.` : ' There was no clear brilliant move for you.')); drawList(); if (!$('review').classList.contains('brill')) drawCoach();
 }
 const cardId = d => { let h = 5381; for (const ch of d.fen.split(' ').slice(0, 4).join(' ') + d.wrong.uci) h = (h * 33 ^ ch.charCodeAt(0)) >>> 0; return 'c-' + h.toString(36); };
 function drawList() {
   if (!rv.g) return $('rlist').innerHTML = '';
-  $('rlist').innerHTML = rv.found.map((f, i) => `<button class="item ${rv.d?.ply === f.ply ? 'on' : ''}" data-a="pick" data-i="${i}"><span><b>${esc(num(f.fen, f.wrong.san))}</b><small>Better: ${esc(f.best.map(b => b.san).join(' or '))}</small></span><span class="n ${f.wBest - f.wWrong >= 20 ? 'bad' : ''}">${cards.has(cardId(f)) ? 'Saved' : `${Math.round(f.wBest)}% → ${Math.round(f.wWrong)}%`}</span></button>`).join('');
+  $('rlist').innerHTML = (rv.brills || []).map(f => `<button class="item brilliant" data-a="brill" data-i="${f.ply}"><span><b>${esc(num(f.fen, f.best[0].san))} is brilliant</b><small>${f.played.uci === f.best[0].uci ? 'You played it' : `You played ${esc(f.played.san)}`}. See how it works.</small></span><span class="n">${Math.round(f.w)}%</span></button>`).join('') + rv.found.map((f, i) => `<button class="item ${rv.d?.ply === f.ply ? 'on' : ''}" data-a="pick" data-i="${i}"><span><b>${esc(num(f.fen, f.wrong.san))}</b><small>Better: ${esc(f.best.map(b => b.san).join(' or '))}</small></span><span class="n ${f.wBest - f.wWrong >= 20 ? 'bad' : ''}">${cards.has(cardId(f)) ? 'Saved' : `${Math.round(f.wBest)}% → ${Math.round(f.wWrong)}%`}</span></button>`).join('');
 }
 // The move of yours nearest to the position on the board: the one just played, or else the next one.
 function nearMove() { const { pos, ply, me } = rv; return ply > 0 && side(pos[ply - 1].fen) === me ? ply - 1 : pos[ply + 1] && side(pos[ply].fen) === me ? ply : null; }
@@ -415,8 +429,8 @@ async function keep() {
   const { d, g, me } = rv, id = cardId(d), old = cards.get(id), c = makeCard(d, g, me, $('dnote').value.trim(), old); rv.note = null;
   if (await save('cards', id, c)) { toast(old ? 'Puzzle updated.' : 'Added to your training.', 'Train', () => location.hash = 'train'); if (rv) { if (g) { rv.d = null; } drawEdit(); drawReview(); drawList(); } }
 }
-function step(to) { if (!rv?.g) return; rv.ply = Math.max(0, Math.min(rv.pos.length - 1, to)); rv.d = rv.mode = rv.note = null; engine.cancel('edit'); drawEdit(); drawReview(); drawList(); }
-function pick(f) { engine.cancel('edit'); rv.ply = f.ply; rv.mode = rv.note = null; rv.d = withSaved(f); drawEdit(); drawReview(); drawList(); scrollTo({ top: 0, behavior: 'smooth' }); }
+function step(to) { if (!rv?.g) return; shutBrill(); rv.ply = Math.max(0, Math.min(rv.pos.length - 1, to)); rv.d = rv.mode = rv.note = null; engine.cancel('edit'); drawEdit(); drawReview(); drawList(); }
+function pick(f) { shutBrill(); engine.cancel('edit'); rv.ply = f.ply; rv.mode = rv.note = null; rv.d = withSaved(f); drawEdit(); drawReview(); drawList(); scrollTo({ top: 0, behavior: 'smooth' }); }
 function graph() {
   const c = $('graph'); if (!c || !rv?.g || !rv.evals.length) return; c.hidden = false;
   const W = c.width = c.clientWidth * devicePixelRatio, H = c.height = c.clientHeight * devicePixelRatio, x = c.getContext('2d'), n = Math.max(1, rv.pos.length - 1);
@@ -505,6 +519,7 @@ const acts = {
   hint: () => { tr.hint = true; tr.failed = true; if (tr.stage === 'ask') ask(); }, reveal: () => { tr.failed = true; engine.cancel('try'); solve(); }, retry: () => { tr.stage = 'ask'; ask(); },
   grade: async b => { const id = tr.id; await flushNote(); const c = cards.get(id); if (!c) return nextCard(); if (await save('cards', id, { ...c, srs: sched(c.srs, b.dataset.g) })) { nextCard(); scrollTo(0, 0); } },
   puzzles: () => { if (view === 'train' && tr?.stage === 'idle') mode = 'danger'; scEnd = null; location.hash = 'deck'; }, signdeck: signin, playcard: b => { flushNote(); const L = deckList().map(([id]) => id), i = L.indexOf(b.dataset.id); queue = L.slice(i + 1); location.hash = 'train'; nextCard(b.dataset.id); scrollTo(0, 0); },
+  brill: b => { const f = brillAt(+b.dataset.i); if (f) openBrill(f); }, shutbrill: () => step(rv.ply),
   settings: () => settings.open(),
   playon: () => { const d = $('dlg'), f = d.dataset.fen, b = $('obot').value, m = $('ome').value; d.close(); takeOver(f, b, m); }, fromhere: () => playFrom(rv.d?.fen || rv.pos[rv.ply].fen, rv.me), coach: b => { setPref('coach', b.dataset.c); drawCoach(); },
   pmode: b => { mode = b.dataset.m; deckN = 48; drawDeck(); }, findgo: startFind, playfind: b => { const L = findList().map(([id]) => id); puz.start(L.slice(L.indexOf(b.dataset.id))); location.hash = 'find'; },
@@ -551,7 +566,7 @@ game = initPlay({ people: () => people.panel(), connect: () => people.connect(),
   review: (pgn, me) => { openGame(head(pgn)); if (rv && rv.me !== me) { rv.me = me; drawHead(); drawEdit(); drawReview(); scan(); } } });
 
 /* ---------- real people ---------- */
-people = initPeople({ esc, toast, premoves: () => getPref('pre') !== '0', panel: () => game.panel(), review: (pgn, me) => { openGame(head(pgn)); if (rv && rv.me !== me) { rv.me = me; drawHead(); drawEdit(); drawReview(); scan(); } },
+people = initPeople({ esc, toast, premoves: () => getPref('pre') !== '0', panel: () => game.panel(), coaches: act => game.coachPick('l', act), setCoach: v => setPref('coach', v), review: (pgn, me) => { openGame(head(pgn)); if (rv && rv.me !== me) { rv.me = me; drawHead(); drawEdit(); drawReview(); scan(); } },
   show: () => { if (location.hash === '#live') route(); else location.hash = 'live'; scrollTo(0, 0); }, leave: () => { location.hash = 'play'; game.people(); }, refreshGames: () => { location.hash = 'add'; refreshGames(); },
   // Everything that uses the engine stops when a game against a person begins.
   quiet: () => { stopScan(); if (rv) closeReview(); game.park(); if ($('dlg').open) $('dlg').close(); engine.stopAll(); } });

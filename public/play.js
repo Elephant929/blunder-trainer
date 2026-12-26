@@ -26,6 +26,8 @@ export function initPlay(app) {
     const t = app.talk(), n = g.moves.length; if (!t.text && !t.voice || chance < 1 && (n - (g.said ?? -9) < 3 || Math.random() > chance)) return;
     const text = lineFor(g.bot, when, g.evil); if (!text) return; g.said = n; g.say = text; if (t.voice) speak(g.bot, text, { evil: g.evil, volume: t.volume });
   }
+  // Shown when any game ends: tap a coach to go through the game with them.
+  const coachPick = (attr, act) => `<h3 class="after">Go through this game with a coach</h3><div class="pickcoach">${BOTS.filter(b => b.style).map(b => `<button data-${attr}="${act}" data-c="${b.id}">${face(b)}<small>${b.name}</small></button>`).join('')}</div>`;
   let sure = null; // the saved game whose Delete button was tapped once
   function load() {
     engine.cancel('play'); hush(); g = null; sure = null; const old = app.games();
@@ -86,7 +88,7 @@ export function initPlay(app) {
   }
   function summary() {
     const n = g.moves.filter(m => m.rate).length, bad = g.moves.filter(m => /mistake|blunder/.test(m.rate) && !m.saved).length;
-    return `<h3>${esc(g.over)}</h3>${n ? `<div class="tally">${Object.keys(RATE).map(r => `<span>${RATE[r]}</span><div class="bar"><i class="${r}" style="width:${mineCount(r) / n * 100}%"></i></div><b>${mineCount(r)}</b>`).join('')}</div>` : ''}<div class="row">${bad ? `<button class="go" data-p="tocards" ${g.saving ? 'disabled' : ''}>${g.saving || `Add ${bad === 1 ? 'the mistake' : `${bad} mistakes`} to training`}</button>` : ''}<button data-p="new" ${bad ? '' : 'class="go"'}>New game</button>${g.moves.length > 1 ? '<button data-p="review">Analyse with a coach</button>' : ''}</div>${moveList()}`;
+    return `<h3>${esc(g.over)}</h3>${n ? `<div class="tally">${Object.keys(RATE).map(r => `<span>${RATE[r]}</span><div class="bar"><i class="${r}" style="width:${mineCount(r) / n * 100}%"></i></div><b>${mineCount(r)}</b>`).join('')}</div>` : ''}<div class="row">${bad ? `<button class="go" data-p="tocards" ${g.saving ? 'disabled' : ''}>${g.saving || `Add ${bad === 1 ? 'the mistake' : `${bad} mistakes`} to training`}</button>` : ''}<button data-p="new" ${bad ? '' : 'class="go"'}>New game</button></div>${g.moves.length > 1 ? coachPick('p', 'review') : ''}${moveList()}`;
   }
   function ended(c) {
     if (c.isCheckmate()) return c.turn() === g.me ? `${bot().name} wins by checkmate.` : 'You win by checkmate!';
@@ -150,8 +152,8 @@ export function initPlay(app) {
     tab: b => { tab = b.dataset.t; const y = scrollY; drawPick(); scrollTo(0, y); if (tab === 'people') app.connect(); },
     advice: () => counsel([bot().id]), others: () => counsel([bot().id, ...BOTS.filter(b => b.style && b.id !== g.bot).map(b => b.id)]),
     hint: async () => { const x = g, n = g.moves.length, a = await g.before; if (a && live(x) && g.moves.length === n) { g.hint = a[0].pv[0].slice(0, 2); draw(); } },
-    resign: () => { if (!g.sure) { g.sure = true; return drawPanel(); } engine.cancel('play'); g.over = `You resigned. ${bot().name} wins.`; g.stage = 'over'; g.sure = false; say('win'); store(); draw(); }, tocards: () => g.saving || toCards(), review: () => app.review(pgn(), g.me)
+    resign: () => { if (!g.sure) { g.sure = true; return drawPanel(); } engine.cancel('play'); g.over = `You resigned. ${bot().name} wins.`; g.stage = 'over'; g.sure = false; say('win'); store(); draw(); }, tocards: () => g.saving || toCards(), review: b => { app.setCoach(b.dataset.c); app.review(pgn(), g.me); }
   };
   $('pp').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) acts[b.dataset.p](b); });
-  return { load, show, people: () => { if (g) leave(); tab = 'people'; drawPick(); }, panel: () => { const e = $('people'), f = e?.contains(document.activeElement) && document.activeElement.id; if (e) { e.innerHTML = app.people(); if (f) $(f)?.focus(); } }, park: () => { if (g && !g.over) leave(); }, redraw: () => { if (!app.talk().voice) hush(); if (g && !app.premoves()) g.pre = null; if (g && /rate|bot/.test(g.stage)) draw(); else if (g && g.stage !== 'idle') drawPanel(); }, startFrom, options, face, refresh: () => { if (!g && $('psaved')) { if (tab === 'analyse' && $('v-play').offsetParent && !$('pp').querySelector('[data-p=analyse]') && app.recent().length) drawPick(); else drawSaved(); } }, stop: () => { engine.cancel('play'); hush(); g = null; }, board, flip: () => g?.me === 'b' };
+  return { load, show, people: () => { if (g) leave(); tab = 'people'; drawPick(); }, panel: () => { const e = $('people'), f = e?.contains(document.activeElement) && document.activeElement.id; if (e) { e.innerHTML = app.people(); if (f) $(f)?.focus(); } }, park: () => { if (g && !g.over) leave(); }, redraw: () => { if (!app.talk().voice) hush(); if (g && !app.premoves()) g.pre = null; if (g && /rate|bot/.test(g.stage)) draw(); else if (g && g.stage !== 'idle') drawPanel(); }, startFrom, options, face, coachPick, refresh: () => { if (!g && $('psaved')) { if (tab === 'analyse' && $('v-play').offsetParent && !$('pp').querySelector('[data-p=analyse]') && app.recent().length) drawPick(); else drawSaved(); } }, stop: () => { engine.cancel('play'); hush(); g = null; }, board, flip: () => g?.me === 'b' };
 }

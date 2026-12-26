@@ -131,7 +131,7 @@ export function initPeople(app) {
     board.set({ fen: c.fen(), flip: g.my === 'b', last: last && last.from + last.to, move: on && mine && !g.pending, pre: on && !mine && app.premoves() && g.my, premove: g.pre });
     $('lt').firstElementChild.textContent = g.names[their] || 'Connecting…'; $('lm').firstElementChild.textContent = g.names[g.my] || ''; drawClocks();
     const b = (k, t, cls = '') => `<button data-l="${k}" class="${cls}">${t}</button>`, s = g.st, name = { w: 'w', b: 'b' }[their]; let h;
-    if (g.over) h = `<h2>${esc(g.over)}</h2><div class="row">${g.moves.length > 1 ? b('analyse', 'Analyse with a coach', 'go') : ''}${b('done', 'Play again')}</div>`;
+    if (g.over) h = `<h2>${esc(g.over)}</h2><div class="row">${b('done', 'Play again', 'go')}</div>${g.moves.length > 1 ? app.coaches('analyse') : ''}`;
     else {
       const note = s[name + 'draw'] ? 'Your opponent offers a draw.' : s[name + 'takeback'] ? 'Your opponent asks to take a move back.' : '';
       h = `<h2>${!g.live ? 'Connecting…' : mine ? 'Your move' : 'Their move'}</h2>${c.isCheck() ? '<p><b>Check!</b></p>' : ''}${note ? `<p><b>${note}</b></p>` : ''}<div class="row">${g.pre ? b('unpre', 'Cancel premove', 'go') : ''}${g.gone && Date.now() >= g.gone ? b('claim', 'Claim the win', 'go') : ''}${s[name + 'draw'] ? b('drawyes', 'Accept draw', 'go') + b('drawno', 'Decline') : ''}${s[name + 'takeback'] ? b('backyes', 'Allow it') + b('backno', 'Refuse') : ''}${!g.live ? '' : g.moves.length < 2 ? b('abort', 'Call the game off') : b('resign', g.sure ? 'Tap again to resign' : 'Resign') + (s[name + 'draw'] ? '' : b('offer', 'Offer a draw'))}</div>`;
@@ -159,7 +159,7 @@ ${seek ? `<h3 role="status">${esc(seek.label)}</h3><p>Keep this page open. The g
     signin: signIn, signout: () => playing() ? app.toast('Finish your game first.') : signOut(), find, cancel, resume: () => app.show(), refresh: app.refreshGames,
     accept: b => { if (playing()) return app.toast('Finish your game first.'); incoming.delete(b.dataset.id); expecting = true; act(post(`/api/challenge/${b.dataset.id}/accept`)); app.panel(); }, decline: b => { incoming.delete(b.dataset.id); act(post(`/api/challenge/${b.dataset.id}/decline`)); app.panel(); },
     unpre: () => board.onCancel(), claim: () => g1('claim-victory'), drawyes: () => g1('draw/yes'), drawno: () => g1('draw/no'), backyes: () => g1('takeback/yes'), backno: () => g1('takeback/no'), abort: () => g1('abort'), offer: () => act(post(G.path + 'draw/yes').then(() => app.toast('Draw offered.'))),
-    resign: () => { if (!G.sure) { G.sure = true; return draw(); } g1('resign'); }, analyse: () => app.review(pgn(), G.my), done: () => { G = null; app.leave(); }
+    resign: () => { if (!G.sure) { G.sure = true; return draw(); } g1('resign'); }, analyse: e => { app.setCoach(e.dataset.c); app.review(pgn(), G.my); }, done: () => { G = null; app.leave(); }
   };
   document.addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b) acts[b.dataset.l](b); });
   document.addEventListener('change', e => { if (e.target.id === 'ltime') time = e.target.value; if (e.target.id === 'lrated') rated = e.target.checked; });
