@@ -107,5 +107,5 @@ export function initFun(app) {
   function stop() { if (s) clearInterval(s.timer); s = null; hush(); }
   const acts = { next, home: () => app.home(), hint: () => { s.hint = true; miss(); draw(); }, show, retry: () => start(s.mode), endless: () => start('endless'), rush: () => start('rush'), on: () => app.playFrom(s.fen, side(s.p.fen)) };
   $('np').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (b && s) acts[b.dataset.n](); });
-  return { menu, start, stop, active: () => !!s, redraw: () => { if (s?.p && /ask|done/.test(s.stage)) draw(); } };
+  return { today: () => { const d = D(), st = today(d); return { stars: st, of: DAILY, streak: streak(d) }; }, menu, start, stop, active: () => !!s, redraw: () => { if (s?.p && /ask|done/.test(s.stage)) draw(); } };
 }
