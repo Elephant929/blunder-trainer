@@ -21,9 +21,9 @@ export function fromLichess(x) {
 const dayNo = (d = new Date()) => Math.floor((d - d.getTimezoneOffset() * 6e4) / 864e5);
 let pack = null, loading = null;
 const load = () => pack ? Promise.resolve(pack) : loading ??= fetch('puzzles.json').then(r => r.ok ? r.json() : Promise.reject(Error('Could not load the puzzles.'))).then(l => pack = l.map(([id, fen, sol, r, k, src, last]) => ({ id, fen, sol: sol.split(' '), r, k, src, last }))).finally(() => loading = null);
-// Five for each day, the same for everyone: a warm-up, a beginners' game, a GothamChess game, a streamer's or a sacrifice, and a harder last one.
+// Five for each day, the same for everyone: a warm-up, a beginners' game, a GothamChess game, a streamer's game or a trick, and a harder last one.
 export function dailyFive(l, n) {
-  const slots = [p => p.k === 'm1' && p.r < 900, p => p.src === 'b' && p.k !== 'm1', p => p.src === 'g', p => n % 2 ? p.src === 's' : p.k === 'sac' && p.r < 1300, p => p.src === 'l' && p.r >= 1200 && p.r < 1600 && p.sol.length === 3], out = [];
+  const slots = [p => p.k === 'm1' && p.r < 900, p => p.src === 'b' && p.k !== 'm1', p => p.src === 'g', p => n % 2 ? p.src === 's' : /sac|trap|disc|promo|pull/.test(p.k) && p.r < 1300, p => p.src === 'l' && p.r >= 1200 && p.r < 1600 && p.sol.length === 3], out = [];
   for (const f of slots) { let c = l.filter(p => f(p) && !out.includes(p)); if (!c.length) c = l.filter(p => !out.includes(p)); out.push(c[(n * 7919) % c.length]); } return out;
 }
 // app: {esc, get() the saved progress, put(d), talk(), face(bot, big), go(hash), home(), seen(), setSeen(l)}
