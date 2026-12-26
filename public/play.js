@@ -7,6 +7,7 @@ import { play, side, evalAt, analyse } from './analysis.js';
 import { advise, explain, ouch, judge, RATE } from './coaches.js';
 import { loadBook, locate, known } from './openings-book.js';
 import { cat, uncle } from './cats.js';
+import { person } from './people.js';
 import { newReport } from './report.js';
 import { BOTS, LIVES, as, ratingOf, botMove } from './bots.js';
 import { lineFor, speak, hush, chatty } from './voices.js';
@@ -21,7 +22,7 @@ export function initPlay(app) {
   const store = () => { if (g.moves.length || g.lives < LIVES) app.save(g.id, { lives: g.lives, evil: g.evil, fen: g.fen, from: g.from, open: g.open, helped: g.helped, bot: g.bot, me: g.me, over: g.over, start: g.start, at: Date.now(), moves: g.moves.map((m, i) => i < g.moves.length - 2 ? { uci: m.uci, san: m.san, rate: m.rate, loss: m.loss, saved: m.saved } : m) }); };
   const valid = s => { try { if (!BOTS.some(b => b.id === s.bot) || !/^[wb]$/.test(s.me) || !s.moves.every(m => !m.rate || RATE[m.rate])) return false; const c = new Chess(s.fen); for (const m of s.moves) c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); return true; } catch { return false; } };
   const list = () => Object.entries(app.games()).filter(([, s]) => valid(s)).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
-  const face = (b, big) => `<span class="face${b.cat || b.uncle ? ' cat' : ''}${b.evil ? ' evil' : b.coach ? ' coach' : ''}${big ? ' big' : ''}"><img alt="" src="${b.uncle ? uncle(b.uncle, b.evil) : b.cat ? cat(b.cat, b.evil) : P['w' + b.piece]}"></span>`;
+  const face = (b, big) => `<span class="face${b.cat || b.uncle || b.person ? ' cat' : ''}${b.evil ? ' evil' : b.coach ? ' coach' : ''}${big ? ' big' : ''}"><img alt="" src="${b.person ? person(b.person, b.evil) : b.uncle ? uncle(b.uncle, b.evil) : b.cat ? cat(b.cat, b.evil) : P['w' + b.piece]}"></span>`;
 
   // Says something in character. Sure moments always get a line, the rest only now and then.
   function say(when, chance = 1) {
