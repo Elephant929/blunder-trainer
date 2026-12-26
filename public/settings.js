@@ -3,9 +3,9 @@ import { THEMES, setTheme, scene, themeOf } from './themes.js';
 import { SETS, TINTS, BOARDS, boardColours, setBoard, setPieces } from './look.js';
 import { setSound, moveSound } from './sound.js';
 const $ = id => document.getElementById(id), sw = (l, d) => `conic-gradient(${d} 25%,${l} 0 50%,${d} 0 75%,${l} 0)`;
-const TICKS = [['names', 'Show square names'], ['dots', 'Show where a piece can go'], ['last', 'Highlight the last move'], ['letters', 'Show letters on the cat pieces'], ['voice', 'Bots and coaches speak out loud'], ['text', 'Show what they say as text'], ['rep', 'Show a game report after every game'], ['kowin', 'K.O. finish when you win or watch a match'], ['kolose', 'K.O. finish when you lose'], ['pre', 'Premoves: choose your next move while you wait']];
+const TICKS = [['names', 'Show square names'], ['dots', 'Show where a piece can go'], ['last', 'Highlight the last move'], ['marks', 'Show the type of each move on the board, like !! or ?'], ['letters', 'Show letters on the cat pieces'], ['voice', 'Bots and coaches speak out loud'], ['text', 'Show what they say as text'], ['rep', 'Show a game report after every game'], ['kowin', 'K.O. finish when you win or watch a match'], ['kolose', 'K.O. finish when you lose'], ['pre', 'Premoves: choose your next move while you wait']];
 const TEXT = { 100: 'Normal', 115: 'Large', 130: 'Extra large' }, FONTS = { plain: ['Normal', 'Rubik'], round: ['Playful', '"Comic Sans MS", "Comic Neue", "Chalkboard SE", casual, cursive'], book: ['Book', 'Georgia, "Noto Serif", serif'], type: ['Typewriter', '"Courier New", "Droid Sans Mono", monospace'] };
-const DEF = { bg: 'sunset', tsize: '100', font: 'plain', voice: '1', text: '1', board: 'blue', pieces: 'classic', catw: 'cream', catb: 'charcoal', names: '1', dots: '1', last: '1', letters: '0', pre: '1', rep: '1', kowin: '1', kolose: '1', size: '100', vol: '80' };
+const DEF = { bg: 'sunset', tsize: '100', font: 'plain', voice: '1', text: '1', board: 'blue', pieces: 'classic', catw: 'cream', catb: 'charcoal', names: '1', dots: '1', last: '1', marks: '1', letters: '0', pre: '1', rep: '1', kowin: '1', kolose: '1', size: '100', vol: '80' };
 
 // app: {get, set, changed}
 export function initSettings(app) {
@@ -13,7 +13,7 @@ export function initSettings(app) {
   function use() {
     const r = document.documentElement; setTheme(get('bg')); setBoard(get('board')); setPieces(get('pieces'), on('letters'), get('catw'), get('catb')); setSound(within('vol', 0, 100) / 100, get('pieces') !== 'classic');
     r.style.setProperty('--tx', (TEXT[get('tsize')] ? get('tsize') : 100) / 100); r.style.setProperty('--font', (FONTS[get('font')] || FONTS.plain)[1]);
-    r.style.setProperty('--pc', within('size', 80, 115) / 100); for (const k of ['names', 'dots', 'last']) r.classList.toggle('no' + k, !on(k));
+    r.style.setProperty('--pc', within('size', 80, 115) / 100); for (const k of ['names', 'dots', 'last', 'marks']) r.classList.toggle('no' + k, !on(k));
   }
   const put = (k, v) => { app.set(k, v); use(); };
   function open(at) {

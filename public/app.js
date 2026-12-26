@@ -7,7 +7,8 @@ import { initFinds } from './finds.js';
 import { tellStory } from './story.js';
 import { initOpenings } from './openings.js';
 import { findPuzzles } from './tactics.js';
-import { advise, judge, RATE } from './coaches.js';
+import { advise, judge } from './coaches.js';
+import { RATE, findLure, isBad, mark } from './kinds.js';
 import { BOTS, as } from './bots.js';
 import { initSettings } from './settings.js';
 import { initWatch } from './watch.js';
@@ -358,11 +359,15 @@ function closeReview() { stopReview(); $('review').hidden = true; $('import').hi
 function drawHead() {
   const { g, me } = rv; $('rhead').innerHTML = `<div class="row" style="margin-top:0"><button data-a="close">‹ All games</button></div>` + (g ? `<h2>${esc(g.white)} – ${esc(g.black)}</h2><p class="dim">${esc([g.result, fmtDate(g.date), g.opening].filter(Boolean).join(', '))}</p><p id="prog" role="status"></p><div class="bar" id="pbar"><i></i></div><canvas id="graph" hidden role="img" aria-label="Your winning chances through the game"></canvas><label for="me">You played</label><select id="me"><option value="w" ${me === 'w' ? 'selected' : ''}>White (${esc(g.white)})</option><option value="b" ${me === 'b' ? 'selected' : ''}>Black (${esc(g.black)})</option></select>` : `<h2>${sideName(me)} to move</h2>`);
 }
+function drawBoard() {
+  const { pos, ply, d } = rv, p = pos[ply];
+  if (d) rb.set({ fen: d.fen, flip: rv.me === 'b', last: d.last, move: !!rv.mode, arrows: [d.wrong && [d.wrong.uci, RED], (d.want?.[0] || d.best?.[0]) && [(d.want?.[0] || d.best[0]).uci, GREEN]].filter(Boolean) });
+  else { const kind = p.uci && (rv.notes?.[rv.ply]?.v.rate || rv.rep?.kindOf(rv.ply - 1)); rb.set({ fen: p.fen, flip: rv.me === 'b', last: p.uci, badge: kind && [p.uci.slice(2, 4), kind], move: !!rv.mode }); }
+}
 function drawReview() {
   const { pos, ply, d, g } = rv, p = pos[ply];
   $('at').textContent = !g ? 'Position' : p.san ? num(pos[ply - 1].fen, p.san) : 'Start'; document.querySelector('.steps').hidden = !g;
-  if (d) rb.set({ fen: d.fen, flip: rv.me === 'b', last: d.last, move: !!rv.mode, arrows: [d.wrong && [d.wrong.uci, RED], (d.want?.[0] || d.best?.[0]) && [(d.want?.[0] || d.best[0]).uci, GREEN]].filter(Boolean) });
-  else rb.set({ fen: p.fen, flip: rv.me === 'b', last: p.uci, move: !!rv.mode });
+  drawBoard();
   graph(); drawCoach();
 }
 /* The chosen coach comments on the move that led to the position on the board. */
@@ -381,11 +386,12 @@ async function drawCoach() {
   const p = r.pos[i], fen = r.pos[i - 1].fen, own = side(fen) === r.me; r.notes ||= {};
   if (!r.notes[i]) {
     say(`<p>Looking at ${esc(num(fen, p.san))}…</p>`); await new Promise(f => coachT = setTimeout(f, 250)); if (!now()) return;
-    engine.cancel('coach'); const a = await evalAt(fen, { ms: 700, mpv: 8, tag: 'coach' }), q = a && play(fen, p.uci), b = q && (q.mate ? [{ mate: -0.5, pv: [] }] : await evalAt(p.fen, { ms: 500, tag: 'coach' }));
-    if (!now()) return; if (!a?.[0] || !b?.[0]) return say('<p>The engine stopped answering. Step to another move and back to try again.</p>'); r.notes[i] = { a, v: judge(fen, p.uci, q, a, b, own ? 'your opponent' : 'you') }; return drawCoach();
+    engine.cancel('coach'); const a = await evalAt(fen, { ms: 700, mpv: 8, tag: 'coach' }), q = a && play(fen, p.uci), b = q && (q.mate ? [{ mate: -0.5, pv: [] }] : await evalAt(p.fen, { ms: 600, mpv: 3, tag: 'coach' })), was = r.evals?.[i - 2];
+    const lure = b && !q.over ? await findLure({ fen, uci: p.uci, after: p.fen, a, b, tag: 'coach' }) : null;
+    if (!now()) return; if (!a?.[0] || !b?.[0]) return say('<p>The engine stopped answering. Step to another move and back to try again.</p>'); r.notes[i] = { a, v: judge(fen, p.uci, q, a, b, own ? 'your opponent' : 'you', { last: r.pos[i - 1].uci, lure, before: was ? 100 - winPct(was) : null }) }; if (!$('review').classList.contains('brill')) drawBoard(); return drawCoach();
   }
   const { a, v } = r.notes[i], bad = v.why, t = advise(k.style, fen, a), same = t.uci === p.uci;
-  say(`<p class="${v.rate}"><b class="tone">${own ? 'Your move' : 'Their move'}, ${esc(num(fen, p.san))}: ${RATE[v.rate].toLowerCase()}.</b></p><p>${own && /mistake|blunder/.test(v.rate) && k.style === 'ged' ? 'Let’s look at that one. ' : ''}${esc(bad ? `${v.why} ${own ? 'Better was' : 'They had'} ${v.better}. ${v.plan || ''}` : v.plan || 'It keeps the position steady.')}</p>${same ? `<p>That is my choice too.</p>` : `<p>${VOICE[k.style][1]}<b>${esc(t.san)}</b>. ${esc(t.text)}</p>`}${spot(own && brillAt(i - 1))}`);
+  say(`<p class="${v.rate}"><b class="tone">${mark(v.rate)}${own ? 'Your move' : 'Their move'}, ${esc(num(fen, p.san))}: ${RATE[v.rate].toLowerCase()}.</b></p><p>${own && isBad(v.rate) && k.style === 'ged' ? 'Let’s look at that one. ' : ''}${esc(bad ? `${v.why} ${own ? 'Better was' : 'They had'} ${v.better}. ${v.plan || ''}` : v.trick || v.plan || 'It keeps the position steady.')}</p>${same ? `<p>That is my choice too.</p>` : `<p>${VOICE[k.style][1]}<b>${esc(t.san)}</b>. ${esc(t.text)}</p>`}${spot(own && brillAt(i - 1))}`);
 }
 async function scan() {
   const r = rv; engine.cancel('scan'); const run = r.run = {}, live = () => rv === r && r.run === run, prog = (t, f) => { $('prog').textContent = t; $('pbar').hidden = f == null; $('pbar').firstChild.style.width = (f || 0) * 100 + '%'; };
@@ -400,7 +406,7 @@ async function scan() {
   const br = await findPuzzles(r.pos, r.me, { tag: 'brill', only: true, live, onMove: (i, n) => prog(summary + ' Now looking for brilliant moves…', i / n) }); if (!live()) return;
   r.brills = br || []; prog(summary + (!br ? '' : br.length ? ` ${br.length > 1 ? `${br.length} brilliant moves were` : 'A brilliant move was'} there for you.` : ' There was no clear brilliant move for you.')); drawList(); if (!$('review').classList.contains('brill')) drawCoach(); if (!br) return;
   // The report uses what the scan already found, so both agree.
-  const rated = {}, bad = new Map(found.map(f => [f.ply, drop(f)])); r.pos.forEach((p, i) => { const n = r.pos[i + 1]; if (!n || side(p.fen) !== r.me) return; const e = r.evals[i], loss = Math.max(0, winPct(e) - (100 - winPct(r.evals[i + 1]))), k = bad.get(i); rated[i] = { loss: k ?? loss, rate: k >= 20 ? 'blunder' : k != null ? 'mistake' : e.pv?.[0] === n.uci || loss < 1 ? 'best' : loss < 5 ? 'good' : 'slip' }; });
+  const rated = {}, bad = new Map(found.map(f => [f.ply, drop(f)])); r.pos.forEach((p, i) => { const n = r.pos[i + 1]; if (!n || side(p.fen) !== r.me) return; const e = r.evals[i], loss = Math.max(0, winPct(e) - (100 - winPct(r.evals[i + 1]))), k = bad.get(i); rated[i] = { loss: k ?? loss, rate: k >= 20 ? 'blunder' : k != null ? 'mistake' : e.pv?.[0] === n.uci || loss < 1 ? 'best' : loss < 5 ? 'good' : 'slip', more: true }; });
   const their = r.me === 'w' ? 'Black' : 'White', res = r.g.result; if (r.told || !/^(1-0|0-1|1\/2-1\/2)$/.test(res)) return;
   r.rep = newReport({ pos: r.pos, me: r.me, opp: { name: r.g[their.toLowerCase()], elo: +new RegExp(`\\[${their}Elo "(\\d+)"`).exec(r.g.pgn)?.[1] || 0 }, res: res === '1/2-1/2' ? .5 : (res === '1-0') === (r.me === 'w') ? 1 : 0, rated, brills: br }, { esc, live: () => rv === r, draw: () => { if (rv === r) $('rreport').innerHTML = r.rep.html(); }, show: i => { if (i != null) { step(i + 1); scrollTo({ top: 0, behavior: 'smooth' }); } } });
   if (reports()) r.rep.run(); else $('rreport').innerHTML = r.rep.html();

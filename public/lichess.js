@@ -133,7 +133,7 @@ export function initPeople(app) {
   function report() {
     if (rep || !G?.over || G.result === '*' || G.moves.length < 2) return rep; const x = G, c = new Chess(x.fen), pos = [{ fen: c.fen() }], their = x.my === 'w' ? 'b' : 'w';
     for (const u of x.moves) { const m = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); pos.push({ fen: c.fen(), uci: u, san: m.san }); }
-    rep = newReport({ pos, me: x.my, opp: { name: x.plain[their], elo: x.elo?.[their] }, res: x.result === '1/2-1/2' ? .5 : (x.result === '1-0') === (x.my === 'w') ? 1 : 0 }, { esc, live: () => G === x, practise: app.playFrom, draw: () => G === x && draw(), show: (i, uci) => { peek = i == null ? null : { fen: pos[i].fen, uci }; draw(); if (peek) scrollTo({ top: 0, behavior: 'smooth' }); } });
+    rep = newReport({ pos, me: x.my, opp: { name: x.plain[their], elo: x.elo?.[their] }, res: x.result === '1/2-1/2' ? .5 : (x.result === '1-0') === (x.my === 'w') ? 1 : 0 }, { esc, live: () => G === x, practise: app.playFrom, draw: () => G === x && draw(), show: (i, uci, kind) => { peek = i == null ? null : { fen: pos[i].fen, uci, kind }; draw(); if (peek) scrollTo({ top: 0, behavior: 'smooth' }); } });
     if (app.reports()) setTimeout(() => G === x && rep?.run()); return rep;
   }
   function draw() {

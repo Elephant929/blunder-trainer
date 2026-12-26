@@ -4,7 +4,8 @@ import { Board } from './board.js';
 import P from './pieces.js';
 import { engine, winPct } from './engine.js';
 import { play, side, evalAt, analyse } from './analysis.js';
-import { advise, explain, ouch, judge, RATE } from './coaches.js';
+import { advise, explain, ouch, judge } from './coaches.js';
+import { KINDS, RATE, findLure, isBad, mark, legend } from './kinds.js';
 import { loadBook, locate, known } from './openings-book.js';
 import { cat, uncle } from './cats.js';
 import { person } from './people.js';
@@ -37,10 +38,12 @@ export function initPlay(app) {
   let rep = null, peek = null; // peek: the move from the report shown on the board, {fen, uci}
   const noReport = () => { rep?.stop(); rep = peek = null; };
   function report() {
-    if (rep) return rep; const x = g, c = new Chess(g.fen), pos = [{ fen: c.fen() }], rated = {}; g.moves.forEach((m, i) => { c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); pos.push({ fen: c.fen(), uci: m.uci, san: m.san }); if (m.rate) rated[i] = { rate: m.rate, loss: m.loss }; });
-    rep = newReport({ pos, me: g.me, opp: { name: bot().name, elo: ratingOf(g.bot, g.evil) }, res: /^You (win|turned)/.test(g.over) ? 1 : /^Draw/.test(g.over) ? .5 : 0, rated, backs: LIVES - g.lives, helped: g.helped }, { esc, live: () => live(x), practise: app.playFrom, draw: () => { if (live(x) && g.over) drawPanel(); }, show: (i, uci) => { peek = i == null ? null : { fen: pos[i].fen, uci }; draw(); if (peek) scrollTo({ top: 0, behavior: 'smooth' }); } });
+    if (rep) return rep; const x = g, c = new Chess(g.fen), pos = [{ fen: c.fen() }], rated = {}; g.moves.forEach((m, i) => { c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); pos.push({ fen: c.fen(), uci: m.uci, san: m.san }); if (m.rate) rated[i] = { rate: m.rate, loss: m.loss, trick: m.trick }; });
+    rep = newReport({ pos, me: g.me, opp: { name: bot().name, elo: ratingOf(g.bot, g.evil) }, res: /^You (win|turned)/.test(g.over) ? 1 : /^Draw/.test(g.over) ? .5 : 0, rated, backs: LIVES - g.lives, helped: g.helped }, { esc, live: () => live(x), practise: app.playFrom, draw: () => { if (live(x) && g.over) drawPanel(); }, show: (i, uci, kind) => { peek = i == null ? null : { fen: pos[i].fen, uci, kind }; draw(); if (peek) scrollTo({ top: 0, behavior: 'smooth' }); } });
     if (app.reports()) setTimeout(() => live(x) && rep?.run()); return rep;
   }
+  // Your newest rated move keeps its symbol until the piece is taken or you move again.
+  const tagged = c => { const m = g.moves.at(-1)?.rate ? g.moves.at(-1) : g.moves.at(-2), sq = m?.rate && m.uci.slice(2, 4); return sq && c.get(sq)?.color === g.me ? [sq, m.rate] : null; };
   let sure = null; // the saved game whose Delete button was tapped once
   function load() {
     engine.cancel('play'); noReport(); hush(); g = null; sure = null; const old = app.games();
@@ -50,7 +53,7 @@ export function initPlay(app) {
   // A saved game carries on only when the player opens this view, so the engine isn't loaded for nothing.
   function show() {
     if (g?.stage !== 'idle') return; const m = g.moves.at(-1);
-    if (!g.over && bot().coach && m && chess().turn() !== g.me && /mistake|blunder/.test(m.rate)) { g.stage = 'pause'; return draw(); }
+    if (!g.over && bot().coach && m && chess().turn() !== g.me && isBad(m.rate)) { g.stage = 'pause'; return draw(); }
     if (g.over) { g.stage = 'over'; return draw(); } next();
   }
   function enter(x) { engine.cancel('play'); noReport(); g = x; x.lives ??= LIVES; x.form ??= newForm(); app.setCurrent(x.id); app.moved(); scrollTo(0, 0); }
@@ -68,8 +71,8 @@ export function initPlay(app) {
   function draw(line) {
     $('v-play').classList.toggle('pick', !g);
     if (!g) { board.set({ fen: new Chess().fen(), flip: false }); return drawPick(); }
-    const c = chess(), last = g.moves.at(-1); if (peek) { board.set({ fen: peek.fen, flip: g.me === 'b', arrows: [[peek.uci, '#0b8a5d']] }); return drawPanel(); }
-    board.set({ fen: c.fen(), flip: g.me === 'b', last: last?.uci, move: g.stage === 'you' && !g.over && c.turn() === g.me, hint: g.hint, pre: !g.over && /rate|bot/.test(g.stage) && c.turn() !== g.me && app.premoves() && g.me, premove: g.pre, arrows: g.stage !== 'you' || g.over ? [] : g.advice ? [[g.advice[0].uci, '#0b8a5d']] : g.recs && app.recs() ? g.recs.map((r, i) => [r.uci, i ? '#3f63c9' : '#0b8a5d']).reverse() : [] });
+    const c = chess(), last = g.moves.at(-1); if (peek) { board.set({ fen: peek.fen, flip: g.me === 'b', badge: peek.kind && [peek.uci.slice(2, 4), peek.kind], arrows: [[peek.uci, KINDS[peek.kind]?.[3] || '#0b8a5d']] }); return drawPanel(); }
+    board.set({ fen: c.fen(), flip: g.me === 'b', last: last?.uci, badge: tagged(c), move: g.stage === 'you' && !g.over && c.turn() === g.me, hint: g.hint, pre: !g.over && /rate|bot/.test(g.stage) && c.turn() !== g.me && app.premoves() && g.me, premove: g.pre, arrows: g.stage !== 'you' || g.over ? [] : g.advice ? [[g.advice[0].uci, '#0b8a5d']] : g.recs && app.recs() ? g.recs.map((r, i) => [r.uci, i ? '#3f63c9' : '#0b8a5d']).reverse() : [] });
     drawPanel();
   }
   function analyseList() {
@@ -94,7 +97,7 @@ export function initPlay(app) {
     if (g.err) h += `<p class="bad">${g.err}</p><div class="row"><button class="go" data-p="retry">Try again</button></div>`;
     if (g.over) h = (rep?.note() || '') + h + summary();
     else {
-      if (mv && g.stage !== 'rate') h += `<div class="rate ${mv.rate}" role="status"><b>${RATE[mv.rate]}: ${esc(mv.san)}</b>${mv.why && (b.coach || g.why) ? `<p>${b.coach && /mistake|blunder/.test(mv.rate) && ouch(b.style) ? ouch(b.style) + ' ' : ''}${esc(mv.why)}${mv.better ? ` Better was ${esc(mv.better)}.` : ''}${mv.plan ? ' ' + esc(mv.plan) : ''}</p>` : mv.plan ? `<p>${esc(mv.plan)}</p>` : ''}${mv.why && !b.coach && !g.why ? '<button data-p="why">Why?</button>' : ''}</div>`;
+      if (mv && g.stage !== 'rate') h += `<div class="rate ${mv.rate}" role="status"><b>${mark(mv.rate)}${RATE[mv.rate]}: ${esc(mv.san)}</b>${mv.trick ? `<p>${esc(mv.trick)}</p>` : ''}${mv.why && (b.coach || g.why) ? `<p>${b.coach && isBad(mv.rate) && ouch(b.style) ? ouch(b.style) + ' ' : ''}${esc(mv.why)}${mv.better ? ` Better was ${esc(mv.better)}.` : ''}${mv.plan ? ' ' + esc(mv.plan) : ''}</p>` : mv.plan ? `<p>${esc(mv.plan)}</p>` : ''}${mv.why && !b.coach && !g.why ? '<button data-p="why">Why?</button>' : ''}</div>`;
       h += realBox() + recBox();
       if (g.stage === 'pause') h += `<div class="row"><button class="go" data-p="takeback">Take it back (1 life)</button><button data-p="playon">Play on</button><button data-p="leave">Leave for later</button></div>${mv.reply?.length ? app.lineHtml('p', 'What happens', chess().fen(), mv.reply) : ''}`;
       else h += `${g.stage === 'you' && g.advice ? `<div class="advice">${g.advice.map(a => { const k = BOTS.find(b => b.id === a.by); return `<div>${face(k)}<p><b>${k.name}: ${esc(a.san)}</b><br>${esc(a.text)}</p></div>`; }).join('')}</div>` : ''}<div class="row">${b.style && g.stage === 'you' && !g.advice ? '<button class="go" data-p="advice">Ask for advice</button>' : ''}${b.coach && g.stage === 'you' && !g.advice ? `<button data-p="hint" ${g.hint ? 'disabled' : ''}>Hint</button>` : ''}${g.stage === 'you' && !g.evil && canUndo() ? '<button data-p="takeback">Take back (1 life)</button>' : ''}${g.pre ? `<button class="go" data-p="unpre">Cancel premove</button>` : ''}<button data-p="resign">${g.sure ? 'Tap again to resign' : 'Resign'}</button><button data-p="reset">${g.wipe ? 'Tap again to reset' : 'Reset match'}</button><button data-p="leave">Leave for later</button></div>`;
@@ -105,10 +108,10 @@ export function initPlay(app) {
   // Games can start from any position: its move number, and 1 when Black moves first.
   const first = s => +(s.fen?.split(' ')[5] || 1), off = s => s.fen?.split(' ')[1] === 'b' ? 1 : 0, no = (s, i) => { const k = i + off(s); return k % 2 ? (i ? '' : first(s) + '...') : first(s) + k / 2 + '.'; };
   function moveList() {
-    let h = ''; g.moves.forEach((m, i) => { h += `${no(g, i) && `<span class="no">${no(g, i)}</span>`}<span class="mv ${m.rate || ''}" ${m.rate ? `title="${RATE[m.rate]}"` : ''}>${esc(m.san)}</span> `; }); return h ? `<p class="moves">${h}</p>` : '';
+    let h = ''; g.moves.forEach((m, i) => { h += `${no(g, i) && `<span class="no">${no(g, i)}</span>`}<span class="mv ${m.rate || ''}" ${m.rate ? `title="${RATE[m.rate]}"` : ''}>${m.rate && !/^(best|good)$/.test(m.rate) ? mark(m.rate) : ''}${esc(m.san)}</span> `; }); return h ? `<p class="moves">${h}</p>${g.over ? '' : legend()}` : '';
   }
   function summary() {
-    const bad = g.moves.filter(m => /mistake|blunder/.test(m.rate) && !m.saved).length;
+    const bad = g.moves.filter(m => isBad(m.rate) && !m.saved).length;
     return `<h3>${esc(g.over)}</h3>${report().html()}<div class="row">${bad ? `<button class="go" data-p="tocards" ${g.saving ? 'disabled' : ''}>${g.saving || `Add ${bad === 1 ? 'the mistake' : `${bad} mistakes`} to training`}</button>` : ''}<button data-p="again">${g.fen ? 'Try this position again' : `Play ${as(g.bot).name} again`}</button>${g.fen && app.analysing() ? '<button data-p="analysis">Back to the analysis</button>' : ''}<button data-p="new" ${bad ? '' : 'class="go"'}>New game</button></div>${g.moves.length > 1 ? coachPick('p', 'review') : ''}${moveList()}`;
   }
   function ended(c) {
@@ -146,7 +149,7 @@ export function initPlay(app) {
     if (over) { g.over = over; g.stage = 'over'; if (g.from && /^You win/.test(over)) { g.over = 'You turned it around and won by checkmate!'; app.solved(g.from); } const won = /^You (win|turned)/.test(g.over), bye = () => say(won ? 'lose' : /^Draw/.test(g.over) ? 'draw' : 'win'); store();
       if (!c.isCheckmate()) { bye(); return draw(); }
       hush(); g.say = null; draw(); await wait(450); if (!live(x)) return;
-      const b = bot(), flawless = won && g.moves.length > 15 && g.lives === LIVES && !g.moves.some(m => /mistake|blunder/.test(m.rate));
+      const b = bot(), flawless = won && g.moves.length > 15 && g.lives === LIVES && !g.moves.some(m => isBad(m.rate));
       await app.ko(won ? { kind: 'win', face: face(b, 1), title: flawless ? 'Flawless victory!' : 'You win!', sub: flawless ? `Not one mistake against ${b.name}.` : `${b.name} is knocked out.`, flawless } : { kind: 'lose', face: face(b, 1), title: 'You lose!', sub: `${b.name} wins by knockout.` });
       if (live(x) && g.over) { bye(); draw(); } return;
     }
@@ -163,11 +166,12 @@ export function initPlay(app) {
     if (g.stage !== 'you') { g.pre = uci; return draw(); }
     const x = g, c = chess(), fen = c.fen(), p = play(fen, uci), m = { uci, san: p.san }; g.moves.push(m); g.stage = 'rate'; g.hint = null; g.sure = g.wipe = false; store(); draw();
     let a = await g.before; if (!live(x)) return; a ||= await evalAt(fen, { ms: 500, mpv: 3, tag: 'play' });
-    const b = p.mate ? [{ mate: -0.5, pv: [] }] : await evalAt(p.fen, { ms: bot().style ? 1000 : 450, tag: 'play' }); if (!live(x) || g.over) return;
-    if (a && b) rate(m, a, b, p); store(); if (!p.over) { const slip = /mistake|blunder/.test(m.rate); if (/x/.test(p.san) && !slip) say('hurt', .5); else if (slip) say('slip', .5); else if (m.rate === 'best' && g.moves.length > 8) say('good', .2); }
-    if (bot().coach && /mistake|blunder/.test(m.rate)) { g.stage = 'pause'; g.pre = null; return draw(); } next();
+    const b = p.mate ? [{ mate: -0.5, pv: [] }] : await evalAt(p.fen, { ms: bot().style ? 1000 : 600, mpv: 3, tag: 'play' }); if (!live(x) || g.over) return;
+    const lure = a && b && !p.over ? await findLure({ fen, uci, after: p.fen, a, b, tag: 'play' }) : null; if (!live(x) || g.over) return;
+    if (a && b) rate(m, a, b, p, lure); store(); if (!p.over) { const slip = isBad(m.rate); if (/x/.test(p.san) && !slip) say('hurt', .5); else if (slip) say('slip', .5); else if (/best|great|brilliant|tricky/.test(m.rate) && g.moves.length > 8) say('good', .2); }
+    if (bot().coach && isBad(m.rate)) { g.stage = 'pause'; g.pre = null; return draw(); } next();
   }
-  function rate(m, a, b, p) { const r = judge(chess2(), m.uci, p, a, b, bot().name); if (!bot().style) delete r.plan; Object.assign(m, r); }
+  function rate(m, a, b, p, lure) { const r = judge(chess2(), m.uci, p, a, b, bot().name, { last: g.moves.at(-2)?.uci, before: g.moves.at(-3)?.now, lure }); if (!bot().style) delete r.plan; Object.assign(m, r); }
   async function counsel(ids) {
     const x = g, n = g.moves.length, a = await g.before; if (!live(x) || g.moves.length !== n || g.stage !== 'you') return; if (!a?.[0]) return app.toast('The engine stopped answering. Try again.');
     g.advice = ids.map(id => ({ by: id, ...advise(BOTS.find(b => b.id === id).style, chess().fen(), a) })); draw();
@@ -175,10 +179,10 @@ export function initPlay(app) {
   // The position before move m, which is always the last move played when it is rated.
   function chess2() { const c = chess(); c.undo(); return c.fen(); }
   async function toCards() {
-    const x = g, c = new Chess(g.fen); let n = 0, done = 0; const todo = g.moves.filter(m => /mistake|blunder/.test(m.rate) && !m.saved).length;
+    const x = g, c = new Chess(g.fen); let n = 0, done = 0; const todo = g.moves.filter(m => isBad(m.rate) && !m.saved).length;
     for (const [i, m] of g.moves.entries()) {
       const fen = c.fen(), last = g.moves[i - 1]?.uci || null; c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] });
-      if (!/mistake|blunder/.test(m.rate) || m.saved) continue;
+      if (!isBad(m.rate) || m.saved) continue;
       g.saving = `Adding ${++done} of ${todo}…`; draw(); const d = await analyse(fen, { uci: m.uci, san: m.san, fen: c.fen() }, 'play'); if (!live(x)) return;
       if (d?.best.length) { app.saveCard({ ...d, last }, { id: 'p-' + g.start, white: 'White', black: 'Black', date: date(), url: '', opening: '', opp: bot().name }, g.me); m.saved = 1; n++; }
     }

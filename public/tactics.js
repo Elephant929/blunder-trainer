@@ -6,7 +6,7 @@ const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 const take = (c, m) => c.move({ from: m.from, to: m.to, promotion: m.promotion });
 
 // What the side to move wins on one square if both sides keep taking there with their cheapest piece.
-function exchange(c, sq) {
+export function exchange(c, sq) {
   const m = c.moves({ verbose: true }).filter(m => m.to === sq && m.captured).sort((a, b) => VAL[a.piece] - VAL[b.piece])[0]; if (!m) return 0;
   take(c, m); const g = VAL[m.captured] - exchange(c, sq); c.undo(); return Math.max(0, g);
 }

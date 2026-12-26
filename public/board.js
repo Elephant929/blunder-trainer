@@ -1,6 +1,7 @@
 import { Chess } from './chess.js';
 import { piece, onPieces } from './look.js';
 import { moveSound } from './sound.js';
+import { KINDS } from './kinds.js';
 const F = 'abcdefgh', NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 const read = fen => { const o = {}; fen.split(' ')[0].split('/').forEach((row, r) => { let c = 0; for (const ch of row) if (+ch) c += +ch; else o[F[c++] + (8 - r)] = (ch < 'a' ? 'w' : 'b') + ch.toLowerCase(); }); return o; };
 const xy = (sq, flip) => { const x = F.indexOf(sq[0]), y = 8 - sq[1]; return flip ? [7 - x, 7 - y] : [x, y]; };
@@ -17,7 +18,7 @@ function reach(p, s) {
 export class Board {
   constructor(el, onMove) {
     this.el = el; this.onMove = onMove; this.pcs = {}; this.sel = null;
-    el.innerHTML = '<div class="sqs"></div><svg viewBox="0 0 8 8" aria-hidden="true"></svg>';
+    el.innerHTML = '<div class="sqs"></div><b class="badge" hidden></b><svg viewBox="0 0 8 8" aria-hidden="true"></svg>';
     onPieces(() => { for (const s in this.pcs) this.pcs[s].src = piece(this.pcs[s].p, this.pcs[s].i); });
     this.g = el.firstChild; this.svg = el.lastChild;
     this.g.addEventListener('click', e => { if (e.detail === 0) this.tap(e.target.closest('button')?.dataset.s); });
@@ -56,7 +57,7 @@ export class Board {
     d.onclick = e => { if (e.target === d) { d.remove(); this.set(this.o); } };
     this.el.append(d);
   }
-  // o: {fen, flip, move:bool, last:uci, arrows:[[uci,color]], hint:square, pre:'w'|'b' to let that side premove, premove:uci}
+  // o: {fen, flip, move:bool, last:uci, arrows:[[uci,color]], hint:square, badge:[square, kind], pre:'w'|'b' to let that side premove, premove:uci}
   set(o) {
     const was = this.o, keep = (this.o?.pre) && this.sel, held = keep && this.drag, im0 = keep && this.pcs[keep], flipped = !this.o || !!this.o.flip !== !!o.flip; this.o = o; this.sel = null; this.drag = null; this.el.querySelector('.promo')?.remove();
     this.legal = {}; if (o.move) for (const m of new Chess(o.fen).moves({ verbose: true })) (this.legal[m.from] ||= []).push(m);
@@ -79,6 +80,9 @@ export class Board {
       const [a, b] = xy(u.slice(0, 2), o.flip), [x, y] = xy(u.slice(2, 4), o.flip), L = Math.hypot(x - a, y - b), t = Math.atan2(y - b, x - a) * 180 / Math.PI;
       return `<path transform="translate(${a + .5} ${b + .5}) rotate(${t})" d="M.15-.08H${L - .42}V-.25L${L - .02} 0L${L - .42} .25V.08H.15Z" fill="${c}" opacity=".88"/>`;
     }).join('');
+    // The symbol for the type of a move, on the corner of its square. The squares take its colour while it is the last move.
+    const [sq, kind] = o.badge || [], K = KINDS[kind], tag = this.el.querySelector('.badge'); tag.hidden = !K; this.el.classList.toggle('kind', !!K && o.last?.slice(2, 4) === sq);
+    if (K) { const [x, y] = xy(sq, o.flip); tag.textContent = K[2]; tag.className = 'badge ' + kind; tag.setAttribute('role', 'img'); tag.setAttribute('aria-label', K[0]); tag.style.left = Math.min(94, (x + 1) * 12.5) + '%'; tag.style.top = Math.max(5, y * 12.5) + '%'; this.el.style.setProperty('--k', K[3]); }
     // A piece picked up for a premove stays in hand when the other side moves.
     if (keep && this.legal[keep] && this.pcs[keep] === im0) { this.sel = keep; this.drag = held; }
     this.paint();

@@ -1,7 +1,7 @@
 // Each coach recommends a sound move in its own style: the engine lists the moves, the coach picks its favourite among the good ones.
 import { Chess, SQUARES } from './chess.js';
 import { winPct } from './engine.js';
-export const RATE = { best: 'Best move', good: 'Good move', slip: 'Small slip', mistake: 'Mistake', blunder: 'Blunder' };
+import { classify, isBad, trapText } from './kinds.js';
 const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }, NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
 const dist = (a, b) => Math.max(Math.abs(a.charCodeAt(0) - b.charCodeAt(0)), Math.abs(a[1] - b[1]));
 
@@ -60,11 +60,10 @@ export function advise(style, fen, lines) {
   const best = f.sort((a, b) => k.like(b) - k.like(a) || a.i - b.i)[0];
   return { uci: best.uci, san: best.san, text: best.mate ? 'That is checkmate. Finish it!' : l[0].mate > 0 ? 'There is a forced checkmate here, and this starts it.' : k.say(best) };
 }
-// Rates a move. fen: before it. p: the move played, from play(). a, b: the engine's lines before and after. who: who replies, by name, or 'you'.
-export function judge(fen, uci, p, a, b, who) {
-  const list = a.filter(Boolean), w = winPct(list[0]), lost = w - (100 - winPct(b[0])), top = list[0].pv[0], r = {}, whose = who === 'you' ? 'their' : 'your';
-  r.rate = p.mate || list.slice(0, 3).some(l => w - winPct(l) < 2 && l.pv[0] === uci) ? 'best' : lost < 5 ? 'good' : lost < 10 ? 'slip' : lost < 20 ? 'mistake' : 'blunder';
-  r.loss = +Math.max(0, lost).toFixed(1); const fine = r.rate === 'best' || r.rate === 'good', plan = explain(fen, fine ? uci : top); if (plan) r.plan = plan; if (fine) return r;
+// Rates a move. fen: before it. p: the move played, from play(). a, b: the engine's lines before and after. who: who replies, by name, or 'you'. o: {last, before, lure} for classify.
+export function judge(fen, uci, p, a, b, who, o = {}) {
+  const list = a.filter(Boolean), top = list[0].pv[0], { rate, loss, now, trap } = classify({ fen, uci, after: p.fen, a: list, b, mate: p.mate, ...o }), r = { rate, loss, now }, whose = who === 'you' ? 'their' : 'your';
+  if (trap) r.trick = trapText(trap, who); const fine = !isBad(rate) && rate !== 'slip', plan = explain(fen, fine ? uci : top); if (plan) r.plan = plan; if (fine) return r;
   const c = new Chess(fen), mv = u => c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); r.better = mv(top).san; c.undo(); mv(uci);
   const u = b[0].pv[0]; if (!u) return r; r.reply = b[0].pv.slice(0, 5); const t = mv(u);
   r.why = b[0].mate > 0 ? (b[0].mate === 1 ? `It lets ${who} give checkmate with ${t.san}.` : `It lets ${who} force checkmate in ${b[0].mate}, starting with ${t.san}.`) : t.captured ? `It lets ${who} take ${whose} ${NAME[t.captured]} with ${t.san}.` : `It lets ${who} play ${t.san}${c.isCheck() ? ', with check' : ''}.`;

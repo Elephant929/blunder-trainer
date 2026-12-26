@@ -16,6 +16,8 @@ You can also play real people on Lichess with your own account (`public/lichess.
 
 **Fun puzzles** gives five short puzzles a day, endless ones, a two-minute rush and another go at the ones you missed. They come from Lichess and from public Chess.com games, found with Stockfish.
 
+Each move gets a type with its own colour and symbol (`public/kinds.js`): brilliant, great, best, good, tricky, inaccuracy, mistake, miss or blunder. A tricky move isn't a bad one. It sets a trap or leaves only one good answer.
+
 **Settings** has seven drawn backgrounds or your own colour (`public/themes.js`), board colours, cat pieces, piece size, sounds, voice lines, your own recorded voices, a report after every game with a rating guess and your best and brilliant moves, premoves and what the board shows.
 
 ## How it works
