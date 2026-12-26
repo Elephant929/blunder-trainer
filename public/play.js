@@ -7,7 +7,7 @@ import { play, side, evalAt, analyse } from './analysis.js';
 import { advise, ouch, judge, RATE } from './coaches.js';
 import { cat, uncle } from './cats.js';
 import { BOTS, LIVES, as, botMove } from './bots.js';
-import { lineFor, speak, hush } from './voices.js';
+import { lineFor, speak, hush, chatty } from './voices.js';
 const $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms));
 
 // app: {esc, toast, key, player, lineHtml, showLine, saveCard, hasCard, review, go}
@@ -108,7 +108,7 @@ export function initPlay(app) {
       if (m && app.premoves()) return onMove(m.from + m.to + (m.promotion || '')); app.toast('Your premove was no longer possible.'); return draw(); }
     g.stage = 'bot'; draw(); const [u] = await Promise.all([botMove(bot(), c.fen()), wait(g.moves.length ? 700 : 300)]); if (!live(x) || g.over) return;
     if (!u) { g.err = 'The engine stopped answering.'; return draw(); }
-    g.moves.push({ uci: u, san: play(c.fen(), u).san }); g.why = false; const s = g.moves.at(-1).san; if (g.say && g.moves.length - g.said > 5) g.say = null; if (!/#/.test(s)) say(/\+/.test(s) ? 'check' : /x/.test(s) ? 'take' : 'idle', /[+x]/.test(s) ? .55 : .2); store(); next();
+    g.moves.push({ uci: u, san: play(c.fen(), u).san }); g.why = false; const s = g.moves.at(-1).san; if (g.say && g.moves.length - g.said > 5) g.say = null; if (!/#/.test(s)) say(/\+/.test(s) ? 'check' : /x/.test(s) ? 'take' : 'idle', /[+x]/.test(s) ? .55 : chatty(g.bot)); store(); next();
   }
   board.onCancel = () => { g.pre = null; draw(); };
   async function onMove(uci) {
