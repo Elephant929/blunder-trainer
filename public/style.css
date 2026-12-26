@@ -94,3 +94,6 @@ input[type=color]{width:48px;height:44px;padding:3px;flex:none}#ownrow{margin-to
 .panel,.wrap{zoom:var(--tx,1)}
 .brill #rhead,.brill #rcoach,.brill #redit,.brill #rlist,.brill .steps{display:none!important}.brilliant{border-left:5px solid var(--sun)}
 .after{margin-top:22px}#stext h3{margin-top:18px}#sbox .row{margin-bottom:6px}#sbox .row button{flex:1}
+.chipbar{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.chipbar button{padding:6px 12px;min-height:40px}.chipbar [aria-pressed=true]{background:var(--sun);color:#151a33;border-color:var(--sun)}
+.omoves{list-style:none;padding:0;margin:0 0 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px}.omoves li{display:grid;grid-template-columns:28px 1fr 1fr;gap:4px;align-items:center}.omoves .no{color:var(--dim)}.omoves button{padding:4px 6px;min-height:40px;border-color:transparent;background:var(--soft);color:var(--ink);opacity:1}.omoves .on{background:var(--sun);color:#151a33}
+.row.two button{flex:1}.item span b{overflow-wrap:anywhere}.modes [data-t=people]{grid-column:1/-1}

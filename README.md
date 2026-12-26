@@ -10,6 +10,8 @@ Turn the mistakes from your own Chess.com games into flashcards, and practise th
 
 Sign in with your username and a PIN of your choice to open the same flashcards in any browser. To send someone a link that opens with their games, add their username: `?player=USERNAME`.
 
+**Play any opening** lists every named opening and gambit, shows the moves and what each one does, and lets you practise against a bot or move both sides.
+
 You can also play real people on Lichess with your own account (`public/lichess.js`, using its Board API). The engine is off for the whole game, because Lichess forbids computer help.
 
 **Settings** has board colours, cat pieces, piece size, sounds, voice lines, premoves and what the board shows.
@@ -26,6 +28,6 @@ It fits in Cloudflare's free plan. In the Cloudflare dashboard, go to **Workers 
 
 ## Credits and licence
 
-GPLv3, see [LICENSE](LICENSE). It includes [Stockfish.js 18](https://github.com/nmrugg/stockfish.js) (GPLv3), [chess.js](https://github.com/jhlywa/chess.js) (BSD 2-Clause, see [LICENSE-chess.js](LICENSE-chess.js)), chess pieces by Colin M.L. Burnett (GPLv2+) CC0 cat recordings from Freesound by way of the ESC-50 dataset, and the [Rubik](https://github.com/googlefonts/rubik) typeface (SIL OFL 1.1, see [LICENSE-rubik](LICENSE-rubik)).
+GPLv3, see [LICENSE](LICENSE). It includes [Stockfish.js 18](https://github.com/nmrugg/stockfish.js) (GPLv3), [chess.js](https://github.com/jhlywa/chess.js) (BSD 2-Clause, see [LICENSE-chess.js](LICENSE-chess.js)), chess pieces by Colin M.L. Burnett (GPLv2+) the opening names from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0), CC0 cat recordings from Freesound by way of the ESC-50 dataset, and the [Rubik](https://github.com/googlefonts/rubik) typeface (SIL OFL 1.1, see [LICENSE-rubik](LICENSE-rubik)).
 
 Not affiliated with Chess.com.
