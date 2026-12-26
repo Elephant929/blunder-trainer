@@ -130,3 +130,5 @@ dialog .dhead{position:sticky;top:calc(-1*var(--dpad,20px));z-index:5;display:fl
 .ko{outline:none}
 .coachcard{display:grid;grid-template-columns:auto 1fr;gap:12px 14px;align-items:center;padding:14px 12px;margin:0 0 14px;border:2px solid var(--sun);border-radius:12px;background:var(--soft)}.coachcard h3,.coachcard p{margin:0}.coachcard .go{margin-top:10px}.coachcard .pickcoach{grid-column:1/-1}
 .swap{display:grid;justify-items:center;gap:6px;padding:8px;min-width:80px}.swap small{font-weight:500;text-decoration:underline;text-underline-offset:3px}.dice{color:#1b1f2e;background:var(--sun);font-size:26px;font-weight:700}.orbot{margin:18px 0 10px}
+.rstep{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;margin:0 0 12px}.rstep input{width:100%;min-width:0}.chiprow{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.chiprow button{font-size:15px;padding:0 12px}#rq{width:100%;margin:0 0 10px}#rboard .mini{margin:0 auto 10px}
+.modes button:last-child:nth-child(odd){grid-column:1/-1}
