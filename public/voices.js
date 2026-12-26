@@ -24,13 +24,18 @@ export const VOICES = {
 };
 const last = {};
 // A random line for this moment, never the same one twice running.
+// A character with no recording for the moment borrows one of Kamilla's recorded lines, a little higher or lower.
+const LENT = 'kamilla', TONE = { chloe: .95, ginger1: .9, maisey1: .93, chin: .87, uncle1: .84, uncle2: .82, ginger: .82, maisey: .88, ged: .82, mittens: 1.08, badminton: 1.04 };
 export function lineFor(id, when, evil, rnd = Math.random) {
-  const v = VOICES[id]; if (!v) return ''; if (when === 'idle' && !evil && v.iconic && rnd() < .6) return v.iconic[Math.floor(rnd() * v.iconic.length)]; const l = [].concat(evil && !/^(evil|win|lose|draw)$/.test(when) ? v.rage : v[when] || v.idle), k = id + (evil ? '!' : '') + when, pick = l.length > 1 ? l.filter(x => x !== last[k]) : l;
+  const v = VOICES[id]; if (!v) return ''; if (when === 'idle' && !evil && v.iconic && rnd() < .6) return v.iconic[Math.floor(rnd() * v.iconic.length)];
+  const lines = v => [].concat(evil && !/^(evil|win|lose|draw)$/.test(when) ? v.rage : v[when] || v.idle), has = (who, t) => clips.has?.(who, t), K = VOICES[LENT];
+  let l = lines(v).filter(t => has(id, t)); if (!l.length && id !== LENT) l = (when === 'evil' ? K.rage : lines(K)).filter(t => has(LENT, t)); if (!l.length) l = lines(v);
+  const k = id + (evil ? '!' : '') + when, pick = l.length > 1 ? l.filter(x => x !== last[k]) : l;
   return last[k] = pick[Math.floor(rnd() * pick.length)];
 }
 // Recorded clips, filled in by record.js.
-export const clips = { say: null, stop: null };
-export function speak(id, text, o = {}) { if (!o.volume || !text || document.hidden) return; hush(); const device = () => speakDevice(id, text, o); if (!clips.say?.(id, text, o.volume, device)) device(); }
+export const clips = { say: null, stop: null, has: null };
+export function speak(id, text, o = {}) { if (!o.volume || !text || document.hidden) return; hush(); const device = () => speakDevice(id, text, o); if (!clips.say?.(id, text, o.volume, device) && !(id !== LENT && clips.has?.(LENT, text) && clips.say(LENT, text, o.volume, device, TONE[id] || 1))) device(); }
 // The device's own English voices, spread over the characters so that they don't all sound alike.
 function speakDevice(id, text, { evil, volume = 1 } = {}) {
   const s = window.speechSynthesis; if (!s || !volume || !text || document.hidden) return; const v = VOICES[id], u = new SpeechSynthesisUtterance(text);
