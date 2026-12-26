@@ -6,13 +6,13 @@ import { engine, winPct } from './engine.js';
 export const LIVES = 3;
 export const BOTS = [
   // Tuned so that 250 points between two of them, or between Maisey and the engine's own 1320 setting, means about 4 wins in 5.
-  { id: 'kamilla', wrath: { spread: 7.9, cap: 31, mate: .75, level: 'Evil mode, rated 900' }, name: 'Kamilla', cat: 'kamilla', level: 'Rated 250', rated: true, about: 'Moves fast and hopes for the best.', spread: 18.5, cap: 57, mate: .35 },
+  { id: 'kamilla', wrath: { spread: 7.9, cap: 31, mate: .75, about: 900 }, name: 'Kamilla', cat: 'kamilla', level: 'Rated 250', rated: true, about: 'Moves fast and hopes for the best.', spread: 18.5, cap: 57, mate: .35 },
   { id: 'chloe', wrath: { elo: 1320 }, name: 'Chloe', cat: 'chloe', level: 'Rated 500', rated: true, about: 'Loves a capture, even a bad one.', spread: 13, cap: 44, mate: .5 },
   { id: 'ginger1', wrath: { elo: 1750 }, name: 'Ginger', cat: 'ginger', level: 'Rated 750', rated: true, about: 'Has a plan, then gets distracted.', spread: 9.3, cap: 35, mate: .68 },
   { id: 'maisey1', wrath: { elo: 1900 }, name: 'Maisey', cat: 'maisey', level: 'Rated 1000', rated: true, about: 'Careful, with a mistake or two in every game.', spread: 7, cap: 28, mate: .8 },
   { id: 'uncle1', wrath: { elo: 2150 }, name: 'Relaxed Uncle', uncle: 'relaxed', level: 'Rated 1450', about: 'Feet up, no hurry. Lets a few chances go by.', elo: 1450 },
   { id: 'uncle2', wrath: { elo: 2350 }, name: 'Uncle Ged', uncle: 'ged', level: 'Rated 1700', about: 'Sitting up straight now. Calm and solid.', elo: 1700 },
-  { id: 'pip', wrath: { spread: 8.6, cap: 33, mate: .72 }, name: 'Pip', piece: 'p', level: 'Beginner', about: 'Just learned the rules. Often leaves pieces hanging.', spread: 22, cap: 60, mate: .35 },
+  { id: 'pip', wrath: { spread: 8.6, cap: 33, mate: .72, about: 800 }, name: 'Pip', piece: 'p', level: 'Beginner', about: 'Just learned the rules. Often leaves pieces hanging.', spread: 22, cap: 60, mate: .35 },
   { id: 'nora', wrath: { elo: 1500 }, name: 'Nora', piece: 'n', level: 'Casual', about: 'Knows the basics, but misses simple threats.', spread: 11, cap: 40, mate: .6 },
   { id: 'bram', wrath: { elo: 1850 }, name: 'Bram', piece: 'b', level: 'Improver', about: 'Plays sensibly and slips a few times a game.', spread: 6, cap: 26, mate: .85 },
   { id: 'rosa', wrath: { elo: 2200 }, name: 'Rosa', piece: 'r', level: 'Club player', about: 'Solid. Makes small errors, rarely big ones.', spread: 4.4, cap: 20, mate: 1 },
@@ -25,7 +25,7 @@ export const BOTS = [
   { id: 'vera', wrath: { elo: 2200 }, name: 'Coach Vera', piece: 'q', level: 'Harder game', coach: true, retired: true, spread: 5.5, cap: 23, mate: .9 }
 ];
 // The opponent as it is now: in evil mode it plays harder, and a coach stops helping.
-export const as = (id, evil) => { const b = BOTS.find(b => b.id === id); return b && evil ? { ...b, level: 'Evil mode', ...b.wrath, name: /^Evil/.test(b.name) ? b.name : 'Evil ' + b.name, evil: true, coach: false, style: null } : b; };
+export const as = (id, evil) => { const b = BOTS.find(b => b.id === id); return b && evil ? { ...b, ...b.wrath, level: `Evil mode, rated ${b.wrath.elo || b.wrath.about}`, name: /^Evil/.test(b.name) ? b.name : 'Evil ' + b.name, evil: true, coach: false, style: null } : b; };
 export function choose(bot, lines, rnd = Math.random) {
   const l = lines.filter(Boolean), top = l[0], w = winPct(top);
   if (top.mate > 0 && top.mate <= 3 && rnd() < bot.mate) return top.pv[0];
