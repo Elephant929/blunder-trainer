@@ -10,6 +10,8 @@ Turn the mistakes from your own Chess.com games into flashcards, and practise th
 
 Sign in with your username and a PIN of your choice to open the same flashcards in any browser. To send someone a link that opens with their games, add their username: `?player=USERNAME`.
 
+**Settings** has board colours, cat pieces and premoves.
+
 ## How it works
 
 - `public/` is the site: plain HTML, CSS and JavaScript modules, with no build step. Games come from Chess.com's public API, straight to the browser, and Stockfish runs in the browser too.

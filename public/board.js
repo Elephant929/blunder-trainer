@@ -1,9 +1,9 @@
 import { Chess } from './chess.js';
-import P from './pieces.js';
+import { piece, onPieces } from './look.js';
 const F = 'abcdefgh', NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 const read = fen => { const o = {}; fen.split(' ')[0].split('/').forEach((row, r) => { let c = 0; for (const ch of row) if (+ch) c += +ch; else o[F[c++] + (8 - r)] = (ch < 'a' ? 'w' : 'b') + ch.toLowerCase(); }); return o; };
 const xy = (sq, flip) => { const x = F.indexOf(sq[0]), y = 8 - sq[1]; return flip ? [7 - x, 7 - y] : [x, y]; };
-export const mini = (fen, flip) => `<div class="mini">${Object.entries(read(fen)).map(([s, p]) => { const [x, y] = xy(s, flip); return `<img alt="" src="${P[p]}" style="left:${x * 12.5}%;top:${y * 12.5}%">`; }).join('')}</div>`;
+export const mini = (fen, flip) => `<div class="mini">${Object.entries(read(fen)).map(([s, p]) => { const [x, y] = xy(s, flip); return `<img alt="" src="${piece(p)}" style="left:${x * 12.5}%;top:${y * 12.5}%">`; }).join('')}</div>`;
 // Every square a piece could reach on some board, for premoves: what stands in the way may have moved by then.
 function reach(p, s) {
   const x = F.indexOf(s[0]), y = +s[1], out = [], add = (a, b) => a >= 0 && a < 8 && b > 0 && b < 9 && out.push(F[a] + b), up = p[0] === 'w' ? 1 : -1, home = p[0] === 'w' ? 1 : 8;
@@ -17,6 +17,7 @@ export class Board {
   constructor(el, onMove) {
     this.el = el; this.onMove = onMove; this.pcs = {}; this.sel = null;
     el.innerHTML = '<div class="sqs"></div><svg viewBox="0 0 8 8" aria-hidden="true"></svg>';
+    onPieces(() => { for (const s in this.pcs) this.pcs[s].src = piece(this.pcs[s].p); });
     this.g = el.firstChild; this.svg = el.lastChild;
     this.g.addEventListener('click', e => { if (e.detail === 0) this.tap(e.target.closest('button')?.dataset.s); });
     this.g.addEventListener('pointerdown', e => {
@@ -50,7 +51,7 @@ export class Board {
     const ms = this.legal[from].filter(m => m.to === to), done = m => { this.sel = null; this.onMove(m.from + m.to + (m.promotion || ''), m.san); };
     if (ms.length === 1) return done(ms[0]);
     const d = document.createElement('div'); d.className = 'promo';
-    for (const m of ms) { const b = document.createElement('button'); b.setAttribute('aria-label', 'Promote to ' + NAMES[m.promotion]); b.innerHTML = `<img alt="" src="${P[m.color + m.promotion]}">`; b.onclick = () => { d.remove(); done(m); }; d.append(b); }
+    for (const m of ms) { const b = document.createElement('button'); b.setAttribute('aria-label', 'Promote to ' + NAMES[m.promotion]); b.innerHTML = `<img alt="" src="${piece(m.color + m.promotion)}">`; b.onclick = () => { d.remove(); done(m); }; d.append(b); }
     d.onclick = e => { if (e.target === d) { d.remove(); this.set(this.o); } };
     this.el.append(d);
   }
@@ -67,7 +68,7 @@ export class Board {
     for (const s in old) if (now[s] === old[s].p) { next[s] = old[s]; delete now[s]; } else left.push(old[s]);
     for (const s in now) {
       const i = left.findIndex(e => e.p === now[s]); let im = left.splice(i, i < 0 ? 0 : 1)[0];
-      if (!im) { im = new Image(); im.alt = ''; im.p = now[s]; im.src = P[im.p]; this.el.insertBefore(im, this.svg); }
+      if (!im) { im = new Image(); im.alt = ''; im.p = now[s]; im.src = piece(im.p); this.el.insertBefore(im, this.svg); }
       next[s] = im;
     }
     left.forEach(e => e.remove()); this.pcs = next; for (const s in next) { next[s].classList.remove('drag'); this.place(next[s], s); }
