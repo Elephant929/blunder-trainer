@@ -1,9 +1,10 @@
 import { Chess } from './chess.js';
 import { piece, onPieces } from './look.js';
+import { moveSound } from './sound.js';
 const F = 'abcdefgh', NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 const read = fen => { const o = {}; fen.split(' ')[0].split('/').forEach((row, r) => { let c = 0; for (const ch of row) if (+ch) c += +ch; else o[F[c++] + (8 - r)] = (ch < 'a' ? 'w' : 'b') + ch.toLowerCase(); }); return o; };
 const xy = (sq, flip) => { const x = F.indexOf(sq[0]), y = 8 - sq[1]; return flip ? [7 - x, 7 - y] : [x, y]; };
-export const mini = (fen, flip) => `<div class="mini">${Object.entries(read(fen)).map(([s, p]) => { const [x, y] = xy(s, flip); return `<img alt="" src="${piece(p)}" style="left:${x * 12.5}%;top:${y * 12.5}%">`; }).join('')}</div>`;
+export const mini = (fen, flip) => `<div class="mini">${Object.entries(read(fen)).map(([s, p]) => { const [x, y] = xy(s, flip); return `<img alt="" src="${piece(p, F.indexOf(s[0]))}" style="left:${x * 12.5}%;top:${y * 12.5}%">`; }).join('')}</div>`;
 // Every square a piece could reach on some board, for premoves: what stands in the way may have moved by then.
 function reach(p, s) {
   const x = F.indexOf(s[0]), y = +s[1], out = [], add = (a, b) => a >= 0 && a < 8 && b > 0 && b < 9 && out.push(F[a] + b), up = p[0] === 'w' ? 1 : -1, home = p[0] === 'w' ? 1 : 8;
@@ -17,7 +18,7 @@ export class Board {
   constructor(el, onMove) {
     this.el = el; this.onMove = onMove; this.pcs = {}; this.sel = null;
     el.innerHTML = '<div class="sqs"></div><svg viewBox="0 0 8 8" aria-hidden="true"></svg>';
-    onPieces(() => { for (const s in this.pcs) this.pcs[s].src = piece(this.pcs[s].p); });
+    onPieces(() => { for (const s in this.pcs) this.pcs[s].src = piece(this.pcs[s].p, this.pcs[s].i); });
     this.g = el.firstChild; this.svg = el.lastChild;
     this.g.addEventListener('click', e => { if (e.detail === 0) this.tap(e.target.closest('button')?.dataset.s); });
     this.g.addEventListener('pointerdown', e => {
@@ -31,7 +32,7 @@ export class Board {
       const d = this.drag; if (!d) return;
       if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
       d.on = true; const b = el.getBoundingClientRect(), im = this.pcs[d.s]; if (!im) return;
-      im.classList.add('drag'); im.style.transform = `translate(${(e.clientX - b.left) / b.width * 800 - 50}%,${(e.clientY - b.top) / b.height * 800 - 50}%)`;
+      im.classList.add('drag'); im.style.transform = `translate(${(e.clientX - b.left) / b.width * 800 - 50}%,${(e.clientY - b.top) / b.height * 800 - 50}%) scale(var(--pc, 1))`;
     });
     const up = e => {
       const d = this.drag; if (!d) return; this.drag = null;
@@ -43,7 +44,7 @@ export class Board {
     };
     this.g.addEventListener('pointerup', up); this.g.addEventListener('pointercancel', up);
   }
-  place(im, s) { const [x, y] = xy(s, this.o.flip); im.style.transform = `translate(${x * 100}%,${y * 100}%)`; }
+  place(im, s) { const [x, y] = xy(s, this.o.flip); im.style.transform = `translate(${x * 100}%,${y * 100}%) scale(var(--pc, 1))`; }
   targets(s) { return (this.legal[s] || []).map(m => m.to); }
   tap(s) { if (!s || !(this.o?.move || this.o?.pre)) return; if (this.sel && this.targets(this.sel).includes(s)) this.try(this.sel, s); else this.pick(this.legal[s] && this.sel !== s ? s : null); }
   pick(s) { this.sel = s; this.paint(); }
@@ -57,7 +58,7 @@ export class Board {
   }
   // o: {fen, flip, move:bool, last:uci, arrows:[[uci,color]], hint:square, pre:'w'|'b' to let that side premove, premove:uci}
   set(o) {
-    const keep = (this.o?.pre) && this.sel, held = keep && this.drag, im0 = keep && this.pcs[keep], flipped = !this.o || !!this.o.flip !== !!o.flip; this.o = o; this.sel = null; this.drag = null; this.el.querySelector('.promo')?.remove();
+    const was = this.o, keep = (this.o?.pre) && this.sel, held = keep && this.drag, im0 = keep && this.pcs[keep], flipped = !this.o || !!this.o.flip !== !!o.flip; this.o = o; this.sel = null; this.drag = null; this.el.querySelector('.promo')?.remove();
     this.legal = {}; if (o.move) for (const m of new Chess(o.fen).moves({ verbose: true })) (this.legal[m.from] ||= []).push(m);
     if (o.pre) for (const [s, p] of Object.entries(read(o.fen))) if (p[0] === o.pre) this.legal[s] = reach(p, s);
     if (flipped) {
@@ -66,9 +67,11 @@ export class Board {
     }
     const now = read(o.fen), old = this.pcs, next = {}, left = [];
     for (const s in old) if (now[s] === old[s].p) { next[s] = old[s]; delete now[s]; } else left.push(old[s]);
+    // One move on from the last position: let it be heard.
+    const came = Object.keys(now); if (was && !flipped && o.last && o.last !== was.last && came.length && came.length < 3 && left.length && now[o.last.slice(2, 4)]) moveSound(now[o.last.slice(2, 4)], left.length > came.length);
     for (const s in now) {
       const i = left.findIndex(e => e.p === now[s]); let im = left.splice(i, i < 0 ? 0 : 1)[0];
-      if (!im) { im = new Image(); im.alt = ''; im.p = now[s]; im.src = piece(im.p); this.el.insertBefore(im, this.svg); }
+      if (!im) { im = new Image(); im.alt = ''; im.p = now[s]; im.i = F.indexOf(s[0]); im.src = piece(im.p, im.i); this.el.insertBefore(im, this.svg); }
       next[s] = im;
     }
     left.forEach(e => e.remove()); this.pcs = next; for (const s in next) { next[s].classList.remove('drag'); this.place(next[s], s); }

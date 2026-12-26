@@ -1,8 +1,10 @@
 // How the pieces look on this screen: the classic set, or a cat for each type of piece.
 import CLASSIC from './pieces.js';
 // One cat per type, told apart by hat and markings. White's cats are pale with a dark outline, Black's are dark with a pale one.
-function catPiece(side, t) {
-  const w = side === 'w', line = w ? '#1b1f2e' : '#f3eee4', fur = w ? '#fdf8ee' : '#2b2f3d', mark = w ? '#e7c79a' : '#565d74', eye = w ? '#1b1f2e' : '#ffd84a', gold = '#ffcb3d', L = `stroke="${line}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"`;
+// With a coat number, each cat gets its own fur instead.
+const FUR = { w: [['#fdf8ee', '#e7c79a'], ['#ffdcae', '#f0a04b'], ['#e9edf2', '#a9b6c4'], ['#fbe3e6', '#e9a3b0'], ['#fff3c4', '#e8c04d'], ['#e0f0e6', '#8fc3a4'], ['#efe6fa', '#b79ae0'], ['#f2dfcf', '#b98a64']], b: [['#2b2f3d', '#565d74'], ['#5a2f1b', '#98572f'], ['#20405a', '#3f7096'], ['#4b2450', '#84508a'], ['#234a34', '#47805e'], ['#5b2230', '#97485a'], ['#3d3a36', '#78716a'], ['#2c2c66', '#5a5aa6']] };
+function catPiece(side, t, coat = 0, letters) {
+  const w = side === 'w', line = w ? '#1b1f2e' : '#f3eee4', [fur, mark] = FUR[side][coat], eye = w ? '#1b1f2e' : '#ffd84a', gold = '#ffcb3d', L = `stroke="${line}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"`;
   const hat = {
     p: '',
     n: `<path d="M22 46Q18 14 50 12Q82 14 78 46L66 40Q50 34 34 40Z" fill="#9fb0c9" ${L}/><path d="M50 12V38" ${L}/><path d="M50 13Q58 0 78 6Q70 16 54 16Z" fill="#d9232c" ${L}/>`,
@@ -18,18 +20,19 @@ function catPiece(side, t) {
   const head = `<path d="M15 60L15 24L36 38H64L85 24L85 60Q88 94 50 95Q12 94 15 60Z" fill="${fur}" ${L}/><path d="M22 45L22 35L31 41ZM78 45L78 35L69 41Z" fill="#f2a7a7"/>${marks}
 <ellipse cx="35" cy="61" rx="5" ry="7" fill="${eye}"/><ellipse cx="65" cy="61" rx="5" ry="7" fill="${eye}"/>${w ? '<circle cx="37" cy="58" r="1.8" fill="#fff"/><circle cx="67" cy="58" r="1.8" fill="#fff"/>' : '<ellipse cx="35" cy="61" rx="1.7" ry="5.5" fill="#1b1f2e"/><ellipse cx="65" cy="61" rx="1.7" ry="5.5" fill="#1b1f2e"/>'}
 <path d="M45 72H55L50 77Z" fill="#e8747c"/><path d="M39 80Q45 87 50 80Q55 87 61 80" fill="none" stroke="${line}" stroke-width="3" stroke-linecap="round"/>`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${t === 'p' ? `<g transform="translate(14 22) scale(.72)">${head}</g>` : `<g transform="translate(5 5) scale(.9)">${head}${hat}</g>`}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${t === 'p' ? `<g transform="translate(14 22) scale(.72)">${head}</g>` : `<g transform="translate(5 5) scale(.9)">${head}${hat}</g>`}${letters ? `<circle cx="82" cy="82" r="17" fill="${w ? '#1b1f2e' : '#fff'}"/><text x="82" y="90" font-family="sans-serif" font-weight="700" font-size="24" text-anchor="middle" fill="${w ? '#fff' : '#1b1f2e'}">${t.toUpperCase()}</text>` : ''}</svg>`;
   return 'data:image/svg+xml,' + encodeURIComponent(svg);
 }
-const CATS = {}; for (const s of 'wb') for (const t of 'pnbrqk') CATS[s + t] = catPiece(s, t);
-export const SETS = { classic: ['Classic', CLASSIC], cats: ['Cats', CATS] };
-let set = CLASSIC; const watch = new Set();
-export const piece = p => set[p];
+const made = {}, art = (p, coat, l) => made[p + coat + !!l] ||= catPiece(p[0], p[1], coat, l);
+// Each set draws a piece. i tells apart pieces of one type, and l adds a letter.
+export const SETS = { classic: ['Classic', p => CLASSIC[p]], cats: ['Matching cats', (p, i, l) => art(p, 0, l)], allcats: ['All different', (p, i = 0, l) => art(p, (i + 'pnbrqk'.indexOf(p[1])) % 8, l)] };
+let set = SETS.classic[1], letters = false; const watch = new Set();
+export const piece = (p, i) => set(p, i, letters);
 export const onPieces = f => watch.add(f);
-export function setPieces(name) { set = (SETS[name] || SETS.classic)[1]; for (const f of watch) f(); }
+export function setPieces(name, l) { const s = (SETS[name] || SETS.classic)[1]; if (s === set && l === letters) return; set = s; letters = l; for (const f of watch) f(); }
 
 // Board colours: [name, light squares, dark squares]
-export const BOARDS = { blue: ['Blue', '#e4e9f7', '#6b83c6'], green: ['Green', '#eeeed2', '#6f944f'], wood: ['Wood', '#f0d9b5', '#b58863'], sea: ['Sea', '#dceffb', '#4f9fc4'], pink: ['Pink', '#ffe6ee', '#e07f9f'], purple: ['Purple', '#ece5f7', '#8c6cc0'], grey: ['Grey', '#e6e6e6', '#8a8f98'] };
+export const BOARDS = { blue: ['Blue', '#e4e9f7', '#6b83c6'], green: ['Green', '#eeeed2', '#6f944f'], wood: ['Wood', '#f0d9b5', '#b58863'], sea: ['Sea', '#dceffb', '#4f9fc4'], pink: ['Pink', '#ffe6ee', '#e07f9f'], purple: ['Purple', '#ece5f7', '#8c6cc0'], grey: ['Grey', '#e6e6e6', '#8a8f98'], mint: ['Mint', '#e2f6ef', '#58b8a0'], midnight: ['Midnight', '#a9b4d9', '#55619a'] };
 const HEX = /^#[0-9a-f]{6}$/i;
 // v: a name from BOARDS, or the player's own "#light,#dark".
 export const boardColours = v => { const own = String(v || '').split(','); return own.length === 2 && own.every(c => HEX.test(c)) ? own : (BOARDS[v] || BOARDS.blue).slice(1); };

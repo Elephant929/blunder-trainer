@@ -17,6 +17,23 @@ export function gives(fen, uci) {
   for (const sq of new Set(c.moves({ verbose: true }).filter(m => m.captured && m.captured !== 'p').map(m => m.to))) { const n = exchange(c, sq); if (n - got >= 2 && (!top || n > top.n)) top = { n, sq, piece: c.get(sq).type }; }
   return top && { piece: top.piece, sq: top.sq };
 }
+const NAMES = { p: ['pawn', 'pawns'], n: ['knight', 'knights'], b: ['bishop', 'bishops'], r: ['rook', 'rooks'], q: ['queen', 'queens'] };
+const list = o => { const l = Object.entries(o).filter(([, n]) => n > 0).map(([t, n]) => n > 1 ? `${['', '', 'two', 'three', 'four'][n] || n} ${NAMES[t][1]}` : `a ${NAMES[t][0]}`); return l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l.at(-1) : l[0] || ''; };
+const count = (c, s) => { const o = { q: 0, r: 0, b: 0, n: 0, p: 0 }; for (const x of c.board().flat()) if (x && x.color === s && x.type !== 'k') o[x.type]++; return o; };
+// Follows a line to where the taking stops. Returns {ucis, mate, won, lost, points}, with what the side that starts gains and gives up.
+export function outcome(fen, ucis) {
+  const c = new Chess(fen), me = c.turn(), them = me === 'w' ? 'b' : 'w', a = count(c, me), b = count(c, them), done = []; let end = null;
+  for (const u of ucis) {
+    try { c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); } catch { break; } done.push(u);
+    if (c.isCheckmate()) return { ucis: done, mate: c.turn() !== me };
+    const calm = !c.isCheck() && ![...new Set(c.moves({ verbose: true }).filter(m => m.captured).map(m => m.to))].some(sq => exchange(c, sq) > 0);
+    if (calm || !end) end = { n: done.length, x: count(c, me), y: count(c, them) };
+  }
+  if (!end) return null;
+  const won = {}, lost = {}; let points = 0;
+  for (const t in a) { const w = b[t] - end.y[t], l = a[t] - end.x[t], k = Math.min(w, l); won[t] = w - Math.max(0, k); lost[t] = l - Math.max(0, k); points += (w - l) * VAL[t]; }
+  return { ucis: done.slice(0, end.n), won: list(won), lost: list(lost), points };
+}
 const uniq = l => { const s = new Set(); return l.filter(x => x?.pv?.[0] && !s.has(x.pv[0]) && s.add(x.pv[0])); };
 
 // Looks at one side's moves. Returns [{type:'best'|'brill', ...}], or null if the engine stopped or live() turned false.

@@ -12,7 +12,7 @@ Sign in with your username and a PIN of your choice to open the same flashcards 
 
 You can also play real people on Lichess with your own account (`public/lichess.js`, using its Board API). The engine is off for the whole game, because Lichess forbids computer help.
 
-**Settings** has board colours, cat pieces and premoves.
+**Settings** has board colours, cat pieces, piece size, sounds, premoves and what the board shows.
 
 ## How it works
 
@@ -26,6 +26,6 @@ It fits in Cloudflare's free plan. In the Cloudflare dashboard, go to **Workers 
 
 ## Credits and licence
 
-GPLv3, see [LICENSE](LICENSE). It includes [Stockfish.js 18](https://github.com/nmrugg/stockfish.js) (GPLv3), [chess.js](https://github.com/jhlywa/chess.js) (BSD 2-Clause, see [LICENSE-chess.js](LICENSE-chess.js)), chess pieces by Colin M.L. Burnett (GPLv2+) and the [Rubik](https://github.com/googlefonts/rubik) typeface (SIL OFL 1.1, see [LICENSE-rubik](LICENSE-rubik)).
+GPLv3, see [LICENSE](LICENSE). It includes [Stockfish.js 18](https://github.com/nmrugg/stockfish.js) (GPLv3), [chess.js](https://github.com/jhlywa/chess.js) (BSD 2-Clause, see [LICENSE-chess.js](LICENSE-chess.js)), chess pieces by Colin M.L. Burnett (GPLv2+) CC0 cat recordings from Freesound by way of the ESC-50 dataset, and the [Rubik](https://github.com/googlefonts/rubik) typeface (SIL OFL 1.1, see [LICENSE-rubik](LICENSE-rubik)).
 
 Not affiliated with Chess.com.

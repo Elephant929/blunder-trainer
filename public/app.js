@@ -7,7 +7,7 @@ import { initFinds } from './finds.js';
 import { findPuzzles } from './tactics.js';
 import { advise, judge, RATE } from './coaches.js';
 import { BOTS } from './bots.js';
-import { SETS, BOARDS, boardColours, setBoard, setPieces } from './look.js';
+import { initSettings } from './settings.js';
 import { initPeople, liveNow } from './lichess.js';
 import { initPlay } from './play.js';
 import { isFen, split, head, positions, SAMPLE } from './pgn.js';
@@ -505,9 +505,7 @@ const acts = {
   hint: () => { tr.hint = true; tr.failed = true; if (tr.stage === 'ask') ask(); }, reveal: () => { tr.failed = true; engine.cancel('try'); solve(); }, retry: () => { tr.stage = 'ask'; ask(); },
   grade: async b => { const id = tr.id; await flushNote(); const c = cards.get(id); if (!c) return nextCard(); if (await save('cards', id, { ...c, srs: sched(c.srs, b.dataset.g) })) { nextCard(); scrollTo(0, 0); } },
   puzzles: () => { if (view === 'train' && tr?.stage === 'idle') mode = 'danger'; scEnd = null; location.hash = 'deck'; }, signdeck: signin, playcard: b => { flushNote(); const L = deckList().map(([id]) => id), i = L.indexOf(b.dataset.id); queue = L.slice(i + 1); location.hash = 'train'; nextCard(b.dataset.id); scrollTo(0, 0); },
-  settings: () => { const d = $('dlg'), now = getPref('pieces') || 'classic', bd = getPref('board') || 'blue', own = bd.includes(','), [lt, dk0] = boardColours(bd); d.dataset.id = ''; d.innerHTML = `<h3>Settings</h3><fieldset><legend>Board</legend><div class="boards">${Object.entries(BOARDS).map(([k, [t, l, dk]]) => `<label><input type="radio" name="bset" value="${k}" ${k === bd ? 'checked' : ''}><i style="background:conic-gradient(${dk} 25%,${l} 0 50%,${dk} 0 75%,${l} 0)"></i>${t}</label>`).join('')}<label><input type="radio" name="bset" value="own" ${own ? 'checked' : ''}><i id="ownsw"></i>My own</label></div><div class="row" id="ownrow" ${own ? '' : 'hidden'}><label class="check"><input type="color" id="olt" value="${lt}"> Light squares</label><label class="check"><input type="color" id="odk" value="${dk0}"> Dark squares</label></div></fieldset><fieldset><legend>Pieces</legend>${Object.entries(SETS).map(([k, [t, s]]) => `<label class="set"><input type="radio" name="pset" value="${k}" ${k === now ? 'checked' : ''}><span>${t}</span><span class="row6">${[...'pnbrqk'].map(x => `<img alt="" src="${s['w' + x]}">`).join('')}${[...'pnbrqk'].map(x => `<img alt="" src="${s['b' + x]}">`).join('')}</span></label>`).join('')}</fieldset><label class="check"><input type="checkbox" id="spre" ${getPref('pre') === '0' ? '' : 'checked'}> Premoves</label><p class="dim">Choose your next move while your opponent is thinking. To cancel a premove, tap Cancel premove or an empty square.</p><div class="row"><button class="go" data-a="closedlg">Done</button></div>`; d.showModal(); const mine = () => { const v = $('olt').value + ',' + $('odk').value; $('ownsw').style.background = `conic-gradient(${$('odk').value} 25%,${$('olt').value} 0 50%,${$('odk').value} 0 75%,${$('olt').value} 0)`; return v; }, use = v => { setPref('board', v); setBoard(v); }; mine();
-    d.querySelectorAll('[name=bset]').forEach(x => x.onchange = () => { $('ownrow').hidden = x.value !== 'own'; use(x.value === 'own' ? mine() : x.value); }); for (const k of ['olt', 'odk']) $(k).oninput = () => use(mine());
-    d.querySelectorAll('[name=pset]').forEach(x => x.onchange = () => { setPref('pieces', x.value); setPieces(x.value); refresh(); }); $('spre').onchange = e => { setPref('pre', e.target.checked ? '1' : '0'); game.redraw(); people.redraw(); }; },
+  settings: () => settings.open(),
   playon: () => { const d = $('dlg'), f = d.dataset.fen, b = $('obot').value, m = $('ome').value; d.close(); takeOver(f, b, m); }, fromhere: () => playFrom(rv.d?.fen || rv.pos[rv.ply].fen, rv.me), coach: b => { setPref('coach', b.dataset.c); drawCoach(); },
   pmode: b => { mode = b.dataset.m; deckN = 48; drawDeck(); }, findgo: startFind, playfind: b => { const L = findList().map(([id]) => id); puz.start(L.slice(L.indexOf(b.dataset.id))); location.hash = 'find'; },
   playall: () => { if (mode !== 'danger') { puz.start(findList().map(([id]) => id)); return location.hash = 'find'; } flushNote(); queue = deckList().map(([id]) => id); location.hash = 'train'; nextCard(); scrollTo(0, 0); },
@@ -545,6 +543,7 @@ function playFrom(fen, me) {
 let game = null;
 const setPref = (k, v) => { try { localStorage.setItem('bt-set:' + k, v); } catch {} }, getPref = k => { try { return localStorage.getItem('bt-set:' + k); } catch { return null; } };
 let people = null;
+const settings = initSettings({ get: getPref, set: setPref, changed: () => { refresh(); game.redraw(); people.redraw(); } });
 game = initPlay({ people: () => people.panel(), connect: () => people.connect(), premoves: () => getPref('pre') !== '0', esc, toast, games: () => readKey(key('play')), save: (id, d) => save('play', id, d), clear: () => localStorage.removeItem(key('play')), current: () => readKey(key('playing')).id, setCurrent: id => { try { localStorage.setItem(key('playing'), JSON.stringify({ id })); } catch {} }, player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
   saveCard: (d, g, me) => { const id = cardId(d), old = cards.get(id); save('cards', id, makeCard(withSaved(d), g, me, old?.note || '', old)); },
   solved: id => { const f = finds.get(id); if (f) save('finds', id, { ...f, solved: true }); }, coach: () => getPref('coach') || 'ged', setCoach: v => setPref('coach', v), open: id => { const g = allGames().find(g => g.id === id); g && openGame(g); },
@@ -560,6 +559,6 @@ engine.blocked = () => people.playing() || liveNow();
 
 /* ---------- start ---------- */
 const back = people.returned(), linked = new URLSearchParams(location.search).get('player'); let last = ''; try { last = localStorage.getItem('bt:last') || ''; } catch {}
-setPieces(getPref('pieces')); setBoard(getPref('board')); setPlayer(linked || last); loadDeck(); game.load();
+settings.use(); setPlayer(linked || last); loadDeck(); game.load();
 if (player && !cards.size && !location.hash) history.replaceState(null, '', '#add');
 if (back) game.people(); route(); if (player) getGames(player); sync(); if (people.wasLive()) people.connect();

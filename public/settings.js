@@ -1,0 +1,33 @@
+// The Settings window. Choices are kept in this browser only.
+import { SETS, BOARDS, boardColours, setBoard, setPieces } from './look.js';
+import { setSound, moveSound } from './sound.js';
+const $ = id => document.getElementById(id), sw = (l, d) => `conic-gradient(${d} 25%,${l} 0 50%,${d} 0 75%,${l} 0)`;
+const TICKS = [['names', 'Show square names'], ['dots', 'Show where a piece can go'], ['last', 'Highlight the last move'], ['letters', 'Show letters on the cat pieces'], ['pre', 'Premoves: choose your next move while you wait']];
+const DEF = { board: 'blue', pieces: 'classic', names: '1', dots: '1', last: '1', letters: '0', pre: '1', size: '100', vol: '80' };
+
+// app: {get, set, changed}
+export function initSettings(app) {
+  const get = k => app.get(k) || DEF[k], on = k => get(k) === '1', within = (k, a, b) => { const n = +get(k); return n >= a && n <= b ? n : +DEF[k]; };
+  function use() {
+    const r = document.documentElement; setBoard(get('board')); setPieces(get('pieces'), on('letters')); setSound(within('vol', 0, 100) / 100, get('pieces') !== 'classic');
+    r.style.setProperty('--pc', within('size', 80, 115) / 100); for (const k of ['names', 'dots', 'last']) r.classList.toggle('no' + k, !on(k));
+  }
+  const put = (k, v) => { app.set(k, v); use(); };
+  function open() {
+    const d = $('dlg'), now = get('pieces'), bd = get('board'), own = bd.includes(','), [l0, d0] = boardColours(bd); d.dataset.id = '';
+    d.innerHTML = `<h3>Settings</h3><p class="dim">These are for this browser only.</p>
+<fieldset><legend>Board</legend><div class="boards">${Object.entries(BOARDS).map(([k, [t, l, dk]]) => `<label><input type="radio" name="bset" value="${k}" ${k === bd ? 'checked' : ''}><i style="background:${sw(l, dk)}"></i>${t}</label>`).join('')}<label><input type="radio" name="bset" value="own" ${own ? 'checked' : ''}><i id="ownsw"></i>My own</label></div><div class="row" id="ownrow" ${own ? '' : 'hidden'}><label class="check"><input type="color" id="olt" value="${l0}"> Light squares</label><label class="check"><input type="color" id="odk" value="${d0}"> Dark squares</label></div></fieldset>
+<fieldset><legend>Pieces</legend>${Object.entries(SETS).map(([k, [t, art]]) => `<label class="set"><input type="radio" name="pset" value="${k}" ${k === now ? 'checked' : ''}><span>${t}</span><span class="row6">${[...'wb'].map(s => [...'pnbrqk'].map((x, i) => `<img alt="" src="${art(s + x, i)}">`).join('')).join('')}</span></label>`).join('')}</fieldset>
+<label class="range">Piece size<input type="range" id="ssize" min="80" max="115" step="5" value="${within('size', 80, 115)}"></label><label class="range">Sound volume<input type="range" id="svol" min="0" max="100" step="5" value="${within('vol', 0, 100)}"></label>
+${TICKS.map(([k, t]) => `<label class="check"><input type="checkbox" data-set="${k}" ${on(k) ? 'checked' : ''}> ${t}</label>`).join('')}<p class="dim">To cancel a premove, tap Cancel premove or an empty square.</p><div class="row"><button class="go" data-a="closedlg">Done</button><button id="sreset">Reset settings</button></div>`;
+    if (!d.open) d.showModal();
+    const mine = () => { const v = [$('olt').value, $('odk').value]; $('ownsw').style.background = sw(...v); return v.join(); }; mine();
+    d.querySelectorAll('[name=bset]').forEach(x => x.onchange = () => { $('ownrow').hidden = x.value !== 'own'; put('board', x.value === 'own' ? mine() : x.value); });
+    for (const k of ['olt', 'odk']) $(k).oninput = () => put('board', mine());
+    d.querySelectorAll('[name=pset]').forEach(x => x.onchange = () => { put('pieces', x.value); app.changed(); });
+    $('ssize').oninput = e => put('size', e.target.value); $('svol').oninput = e => put('vol', e.target.value); $('svol').onchange = () => moveSound('wp');
+    d.querySelectorAll('[data-set]').forEach(x => x.onchange = () => { put(x.dataset.set, x.checked ? '1' : '0'); app.changed(); });
+    $('sreset').onclick = () => { for (const k in DEF) app.set(k, DEF[k]); use(); app.changed(); open(); };
+  }
+  return { open, use };
+}
