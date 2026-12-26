@@ -23,12 +23,15 @@ export function lineFor(id, when, evil, rnd = Math.random) {
   const v = VOICES[id]; if (!v) return ''; if (when === 'idle' && !evil && v.iconic && rnd() < .6) return v.iconic[Math.floor(rnd() * v.iconic.length)]; const l = [].concat(evil && !/^(evil|win|lose|draw)$/.test(when) ? v.rage : v[when] || v.idle), k = id + (evil ? '!' : '') + when, pick = l.length > 1 ? l.filter(x => x !== last[k]) : l;
   return last[k] = pick[Math.floor(rnd() * pick.length)];
 }
+// Recorded clips, filled in by record.js.
+export const clips = { say: null, stop: null };
+export function speak(id, text, o = {}) { if (!o.volume || !text || document.hidden) return; hush(); const device = () => speakDevice(id, text, o); if (!clips.say?.(id, text, o.volume, device)) device(); }
 // The device's own English voices, spread over the characters so that they don't all sound alike.
-export function speak(id, text, { evil, volume = 1 } = {}) {
+function speakDevice(id, text, { evil, volume = 1 } = {}) {
   const s = window.speechSynthesis; if (!s || !volume || !text || document.hidden) return; const v = VOICES[id], u = new SpeechSynthesisUtterance(text);
   const all = s.getVoices().filter(x => /^en/i.test(x.lang)), own = all.filter(x => x.localService), set = own.length ? own : all;
   if (set.length) u.voice = set[Object.keys(VOICES).indexOf(id) % set.length]; u.lang = u.voice?.lang || 'en-GB'; u.volume = volume; u.pitch = Math.max(.1, v.pitch * (evil ? .65 : 1)); u.rate = v.rate * (evil ? .92 : 1); s.cancel(); s.speak(u);
 }
 // How often a character speaks up when nothing special happened.
 export const chatty = id => VOICES[id]?.iconic ? .35 : .2;
-export const hush = () => window.speechSynthesis?.cancel();
+export const hush = () => { clips.stop?.(); window.speechSynthesis?.cancel(); };

@@ -4,6 +4,8 @@ export const played = []; // the last few sounds, for tests
 function load() { if (ac && cats && volume) for (const f of FILES) if (!(f in buf)) { buf[f] = null; fetch(`sounds/${f}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ac.decodeAudioData(b)).then(d => buf[f] = d).catch(() => delete buf[f]); } }
 function wake() { if (!volume) return; if (!ac) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ac = new A(); load(); } if (ac.state !== 'running') ac.resume().catch(() => {}); }
 for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, wake, true);
+// For recording and playing voices, whatever the sound volume is.
+export function audio() { if (!ac) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return null; ac = new A(); load(); } if (ac.state !== 'running') ac.resume().catch(() => {}); return ac; }
 export function setSound(v, meow) { volume = v; cats = meow; load(); }
 export function moveSound(p, take) {
   if (!volume || !ac || document.hidden) return;

@@ -10,6 +10,7 @@ import { findPuzzles } from './tactics.js';
 import { advise, judge, RATE } from './coaches.js';
 import { BOTS } from './bots.js';
 import { initSettings } from './settings.js';
+import { initRecord } from './record.js';
 import { initPeople, liveNow } from './lichess.js';
 import { initPlay } from './play.js';
 import { isFen, split, head, positions, SAMPLE } from './pgn.js';
@@ -522,7 +523,7 @@ const acts = {
   grade: async b => { const id = tr.id; await flushNote(); const c = cards.get(id); if (!c) return nextCard(); if (await save('cards', id, { ...c, srs: sched(c.srs, b.dataset.g) })) { nextCard(); scrollTo(0, 0); } },
   puzzles: () => { if (view === 'train' && tr?.stage === 'idle') mode = 'danger'; scEnd = null; location.hash = 'deck'; }, signdeck: signin, playcard: b => { flushNote(); const L = deckList().map(([id]) => id), i = L.indexOf(b.dataset.id); queue = L.slice(i + 1); location.hash = 'train'; nextCard(b.dataset.id); scrollTo(0, 0); },
   brill: b => { const f = brillAt(+b.dataset.i); if (f) openBrill(f); }, shutbrill: () => step(rv.ply),
-  settings: () => settings.open(),
+  settings: () => { voices.shut(); settings.open(); }, voices: () => voices.open(),
   playon: () => { const d = $('dlg'), f = d.dataset.fen, b = $('obot').value, m = $('ome').value; d.close(); takeOver(f, b, m); }, fromhere: () => playFrom(rv.d?.fen || rv.pos[rv.ply].fen, rv.me), coach: b => { setPref('coach', b.dataset.c); drawCoach(); },
   pmode: b => { mode = b.dataset.m; deckN = 48; drawDeck(); }, findgo: startFind, playfind: b => { const L = findList().map(([id]) => id); puz.start(L.slice(L.indexOf(b.dataset.id))); location.hash = 'find'; },
   playall: () => { if (mode !== 'danger') { puz.start(findList().map(([id]) => id)); return location.hash = 'find'; } flushNote(); queue = deckList().map(([id]) => id); location.hash = 'train'; nextCard(); scrollTo(0, 0); },
@@ -561,6 +562,7 @@ let game = null;
 const setPref = (k, v) => { try { localStorage.setItem('bt-set:' + k, v); } catch {} }, getPref = k => { try { return localStorage.getItem('bt-set:' + k); } catch { return null; } };
 let people = null;
 const settings = initSettings({ get: getPref, set: setPref, changed: () => { refresh(); game.redraw(); people.redraw(); } });
+const voices = initRecord({ esc, toast, volume: () => settings.talk().volume || .8 });
 game = initPlay({ people: () => people.panel(), connect: () => people.connect(), premoves: () => getPref('pre') !== '0', talk: () => settings.talk(), esc, toast, games: () => readKey(key('play')), save: (id, d) => save('play', id, d), clear: () => localStorage.removeItem(key('play')), current: () => readKey(key('playing')).id, setCurrent: id => { try { localStorage.setItem(key('playing'), JSON.stringify({ id })); } catch {} }, player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
   saveCard: (d, g, me) => { const id = cardId(d), old = cards.get(id); save('cards', id, makeCard(withSaved(d), g, me, old?.note || '', old)); },
   solved: id => { const f = finds.get(id); if (f) save('finds', id, { ...f, solved: true }); }, coach: () => getPref('coach') || 'ged', setCoach: v => setPref('coach', v), open: id => { const g = allGames().find(g => g.id === id); g && openGame(g); },
