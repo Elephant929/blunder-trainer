@@ -28,7 +28,7 @@ export function initOpenings(app) {
   }
   function drawSides() {
     const card = (x, t) => `<button data-o="side" data-side="${x}"><img alt="" src="${piece(x + 'k')}"><span><b>Openings to play for ${t}</b><small>${search(book, '', 'all', x).length.toLocaleString()} openings and gambits</small></span></button>`;
-    $('op').innerHTML = `<button data-o="exit">‹ Play</button><h2 style="margin-top:14px">Play any opening</h2><p>Which side do you want to play? You get every move and what it does. Then practise it against a bot, or move both sides yourself.</p><div class="sides">${card('w', 'White')}${card('b', 'Black')}</div><label for="oq" style="margin-top:18px">Or search all ${book.list.length.toLocaleString()} openings</label><input id="oq" type="search" autocomplete="off" placeholder="Cow, Alien Gambit, Sicilian…" value="${esc(q)}"><div id="olist"></div>`;
+    $('op').innerHTML = `<h2>Play any opening</h2><p>Which side do you want to play? You get every move and what it does. Then practise it against a bot, or move both sides yourself.</p><div class="sides">${card('w', 'White')}${card('b', 'Black')}</div><label for="oq" style="margin-top:18px">Or search all ${book.list.length.toLocaleString()} openings</label><input id="oq" type="search" autocomplete="off" placeholder="Cow, Alien Gambit, Sicilian…" value="${esc(q)}"><div id="olist"></div>`;
     drawRows(); $('oq').oninput = e => { q = e.target.value; shown = 30; drawRows(); };
   }
   function drawRows() {
@@ -106,7 +106,7 @@ export function initOpenings(app) {
   async function look() { const x = s, n = s.moves.length; engine.cancel(TAG); const c = game(); if (locate(book, s.moves).node?.next.size || c.isGameOver()) return; const r = await evalAt(c.fen(), { ms: 500, tag: TAG }); if (s !== x || s.mode !== 'both' || s.moves.length !== n || !r?.[0]?.pv[0]) return; const u = r[0].pv[0]; s.best = { at: s.moves.join(' '), san: c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san }; draw(); }
 
   const acts = {
-    reload: show, sides: () => { side = null; q = ''; kind = 'popular'; drawList(); scrollTo(0, 0); }, side: b => { side = b.dataset.side; shown = 30; drawList(); scrollTo(0, 0); }, swap: () => { side = side === 'w' ? 'b' : 'w'; shown = 30; drawList(); }, exit: () => app.back(), kind: b => { kind = b.dataset.k; shown = 30; const y = scrollY; drawList(); scrollTo(0, y); }, more: () => { shown += 60; drawRows(); }, open: b => open(book.names.get(b.dataset.n)), list: () => { drawList(); scrollTo(0, 0); },
+    reload: show, sides: () => { side = null; q = ''; kind = 'popular'; drawList(); scrollTo(0, 0); }, side: b => { side = b.dataset.side; shown = 30; drawList(); scrollTo(0, 0); }, swap: () => { side = side === 'w' ? 'b' : 'w'; shown = 30; drawList(); }, kind: b => { kind = b.dataset.k; shown = 30; const y = scrollY; drawList(); scrollTo(0, y); }, more: () => { shown += 60; drawRows(); }, open: b => open(book.names.get(b.dataset.n)), list: () => { drawList(); scrollTo(0, 0); },
     mode: b => setMode(b.dataset.m), next: () => { s.at++; draw(); }, prev: () => { s.at--; draw(); }, goto: b => { s.at = +b.dataset.i; draw(); },
     hints: () => { s.hints = !s.hints; draw(); }, again: () => setMode(s.mode), undo: () => { s.moves.pop(); draw(); look(); }, cut: b => { s.moves.length = +b.dataset.i; draw(); look(); }, pick: b => { s.moves.push(b.dataset.san); s.all = false; draw(); look(); }, allk: () => { s.all = true; draw(); },
     play: () => app.play(game().fen(), $('obot2').value, s.me), play1: () => app.playFrom(game().fen(), s.me)

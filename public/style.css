@@ -65,7 +65,7 @@ footer{padding:16px;color:var(--dim);font-size:14px;border-top:1px solid var(--l
 .best,.good{--c:var(--ok)}.slip{--c:light-dark(#8a6100,#ffcb3d)}.mistake{--c:light-dark(#b04a00,#ffa05c)}.blunder{--c:var(--red)}
 .moves{line-height:2;max-width:none}.moves .no{color:var(--dim);margin-right:4px}.mv{margin-right:4px}.mv.best,.mv.good,.mv.slip,.mv.mistake,.mv.blunder{color:var(--c);font-weight:500}.mv.mistake,.mv.blunder{text-decoration:underline;text-underline-offset:4px}
 .tally{display:grid;grid-template-columns:auto 1fr auto;gap:6px 12px;align-items:center;margin:0 0 14px}.tally .bar{margin:0}.tally i{background:var(--c)}
-@media(max-width:420px){nav{width:100%;justify-content:space-between}nav a{padding:10px 12px}}
+@media(max-width:480px){nav{width:100%;justify-content:space-between;gap:0}nav a{padding:10px 8px}nav b{margin-left:4px;padding:1px 5px}}@media(max-width:370px){nav a{padding:10px 5px;font-size:15px}}
 @media(max-width:799px){.pick .field{display:none}}
 .face.evil{background:#e0473c}
 .face.cat img{width:46px;height:46px}.face.cat.big img{width:58px;height:58px}

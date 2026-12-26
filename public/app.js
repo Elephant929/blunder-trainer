@@ -224,8 +224,8 @@ function route() {
   if (people?.playing() && view !== 'live') { toast('Finish your live game first.'); view = 'live'; history.replaceState(null, '', '#live'); }
   if (view === 'live' && !people?.has()) view = 'play'; $('v-live').hidden = view !== 'live';
   if (view === 'find' && !puz?.active()) view = 'deck';
-  $('v-open').hidden = view !== 'open'; view === 'open' ? openings?.show() : openings?.stop();
-  $('v-find').hidden = view !== 'find'; for (const v of ['train', 'play', 'add', 'deck']) { $('v-' + v).hidden = v !== view; v === (view === 'find' ? 'deck' : view === 'live' || view === 'open' ? 'play' : view) ? $('n-' + v).setAttribute('aria-current', 'page') : $('n-' + v).removeAttribute('aria-current'); }
+  view === 'open' ? openings?.show() : openings?.stop();
+  $('v-find').hidden = view !== 'find'; for (const v of ['train', 'play', 'open', 'add', 'deck']) { $('v-' + v).hidden = v !== view; v === (view === 'find' ? 'deck' : view === 'live' ? 'play' : view) ? $('n-' + v).setAttribute('aria-current', 'page') : $('n-' + v).removeAttribute('aria-current'); }
   if (view === 'play') game?.show(); if (view === 'train' && (!tr || tr.stage === 'idle')) nextCard(); refresh();
 }
 function refresh() {
@@ -574,7 +574,7 @@ people = initPeople({ esc, toast, premoves: () => getPref('pre') !== '0', panel:
   show: () => { if (location.hash === '#live') route(); else location.hash = 'live'; scrollTo(0, 0); }, leave: () => { location.hash = 'play'; game.people(); }, refreshGames: () => { location.hash = 'add'; refreshGames(); },
   // Everything that uses the engine stops when a game against a person begins.
   quiet: () => { stopScan(); if (rv) closeReview(); game.park(); if ($('dlg').open) $('dlg').close(); engine.stopAll(); } });
-const openings = initOpenings({ esc, toast, bots: () => game.options(), play: takeOver, playFrom, back: () => location.hash = 'play', blocked: () => people.playing() || liveNow() });
+const openings = initOpenings({ esc, toast, bots: () => game.options(), play: takeOver, playFrom, blocked: () => people.playing() || liveNow() });
 engine.blocked = () => people.playing() || liveNow();
 
 /* ---------- start ---------- */
