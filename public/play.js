@@ -8,8 +8,9 @@ import { advise, explain, ouch, judge, RATE } from './coaches.js';
 import { loadBook, locate, known } from './openings-book.js';
 import { cat, uncle } from './cats.js';
 import { person } from './people.js';
+import { flag } from './flags.js';
 import { newReport } from './report.js';
-import { BOTS, LIVES, as, ratingOf, botMove } from './bots.js';
+import { BOTS, LIVES, as, ratingOf, botMove, newForm } from './bots.js';
 import { lineFor, speak, hush, chatty } from './voices.js';
 const $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -19,10 +20,10 @@ export function initPlay(app) {
   const board = new Board($('pb'), onMove), chess = () => { const c = new Chess(g.fen); for (const m of g.moves) c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); return c; };
   const bot = () => as(g.bot, g.evil), live = x => g === x;
   // Explanations are kept for the last move only, so a long game stays small.
-  const store = () => { if (g.moves.length || g.lives < LIVES) app.save(g.id, { lives: g.lives, evil: g.evil, fen: g.fen, from: g.from, open: g.open, helped: g.helped, bot: g.bot, me: g.me, over: g.over, start: g.start, at: Date.now(), moves: g.moves.map((m, i) => i < g.moves.length - 2 ? { uci: m.uci, san: m.san, rate: m.rate, loss: m.loss, saved: m.saved } : m) }); };
+  const store = () => { if (g.moves.length || g.lives < LIVES) app.save(g.id, { lives: g.lives, evil: g.evil, fen: g.fen, from: g.from, open: g.open, helped: g.helped, form: g.form, bot: g.bot, me: g.me, over: g.over, start: g.start, at: Date.now(), moves: g.moves.map((m, i) => i < g.moves.length - 2 ? { uci: m.uci, san: m.san, rate: m.rate, loss: m.loss, saved: m.saved } : m) }); };
   const valid = s => { try { if (!BOTS.some(b => b.id === s.bot) || !/^[wb]$/.test(s.me) || !s.moves.every(m => !m.rate || RATE[m.rate])) return false; const c = new Chess(s.fen); for (const m of s.moves) c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); return true; } catch { return false; } };
   const list = () => Object.entries(app.games()).filter(([, s]) => valid(s)).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
-  const face = (b, big) => `<span class="face${b.cat || b.uncle || b.person ? ' cat' : ''}${b.evil ? ' evil' : b.coach ? ' coach' : ''}${big ? ' big' : ''}"><img alt="" src="${b.person ? person(b.person, b.evil) : b.uncle ? uncle(b.uncle, b.evil) : b.cat ? cat(b.cat, b.evil) : P['w' + b.piece]}"></span>`;
+  const face = (b, big) => `<span class="face${b.cat || b.uncle || b.person ? ' cat' : ''}${b.evil ? ' evil' : b.coach ? ' coach' : ''}${big ? ' big' : ''}"><img alt="" src="${b.person ? person(b.person, b.evil) : b.uncle ? uncle(b.uncle, b.evil) : b.cat ? cat(b.cat, b.evil) : P['w' + b.piece]}">${flag(b.id)}</span>`;
 
   // Says something in character. Sure moments always get a line, the rest only now and then.
   function say(when, chance = 1) {
@@ -51,7 +52,7 @@ export function initPlay(app) {
     if (!g.over && bot().coach && m && chess().turn() !== g.me && /mistake|blunder/.test(m.rate)) { g.stage = 'pause'; return draw(); }
     if (g.over) { g.stage = 'over'; return draw(); } next();
   }
-  function enter(x) { engine.cancel('play'); noReport(); g = x; x.lives ??= LIVES; app.setCurrent(x.id); scrollTo(0, 0); }
+  function enter(x) { engine.cancel('play'); noReport(); g = x; x.lives ??= LIVES; x.form ??= newForm(); app.setCurrent(x.id); scrollTo(0, 0); }
   function start(id, me) { const t = Date.now(); enter({ id: 'p' + t, bot: id, me: me === 'r' ? (Math.random() < .5 ? 'w' : 'b') : me, moves: [], stage: 'you', over: null, start: t }); say('start'); draw(); next(); }
   // Takes over from any position, against any opponent.
   function startFrom(fen, id, me, from, open) { const t = Date.now(); enter({ id: 'p' + t, fen, from, open, bot: id, me, moves: [], stage: 'idle', over: null, start: t }); say('start'); draw(); }
@@ -133,7 +134,7 @@ export function initPlay(app) {
       if (!g.pre) { draw(); return recommend(); }
       const m = c.moves({ verbose: true }).find(m => m.from + m.to === g.pre && (!m.promotion || m.promotion === 'q')); g.pre = null;
       if (m && app.premoves()) return onMove(m.from + m.to + (m.promotion || '')); app.toast('Your premove was no longer possible.'); draw(); return recommend(); }
-    g.stage = 'bot'; draw(); const [u] = await Promise.all([botMove(bot(), c.fen()), wait(g.moves.length ? 700 : 300)]); if (!live(x) || g.over) return;
+    g.stage = 'bot'; draw(); const [u] = await Promise.all([botMove(bot(), c.fen(), g.form), wait(g.moves.length ? 700 : 300)]); if (!live(x) || g.over) return;
     if (!u) { g.err = 'The engine stopped answering.'; return draw(); }
     g.moves.push({ uci: u, san: play(c.fen(), u).san }); g.why = false; const s = g.moves.at(-1).san; if (g.say && g.moves.length - g.said > 5) g.say = null; if (!/#/.test(s)) say(/\+/.test(s) ? 'check' : /x/.test(s) ? 'take' : 'idle', /[+x]/.test(s) ? .55 : chatty(g.bot)); store(); next();
   }

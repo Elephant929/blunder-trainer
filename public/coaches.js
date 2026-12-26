@@ -14,11 +14,11 @@ function look(fen, uci) {
   // Enemy pieces it presses on that it didn't before, and how many more squares it covers.
   const now = sees(m.to), press = pieces.filter(p => p.type !== 'k' && now.includes(p.square) && !was.includes(p.square)).sort((a, b) => VAL[b.type] - VAL[a.type]);
   const home = me === 'w' ? '1' : '8';
-  return { uci, san: m.san, mate: c.isCheckmate(), check: c.isCheck(), take: m.captured, target, press, scope: m.piece === 'k' ? 0 : now.length - was.length, castle: /^O/.test(m.san), out: /[nb]/.test(m.piece) && m.from[1] === home && m.to[1] !== home, centre: m.piece === 'p' && /^[de][45]$/.test(m.to), closer: dist(m.from, king) - dist(m.to, king), near: dist(m.to, king) <= 3 };
+  return { uci, piece: m.piece, far: dist(m.from, m.to), san: m.san, mate: c.isCheckmate(), check: c.isCheck(), take: m.captured, target, press, scope: m.piece === 'k' ? 0 : now.length - was.length, castle: /^O/.test(m.san), out: /[nb]/.test(m.piece) && m.from[1] === home && m.to[1] !== home, centre: m.piece === 'p' && /^[de][45]$/.test(m.to), closer: dist(m.from, king) - dist(m.to, king), near: dist(m.to, king) <= 3 };
 }
 const COACH = {
   ginger: {
-    like: f => (f.check ? 5 : 0) + (f.take ? 3 : 0) + (f.near ? 2 : 0) + f.closer * .5,
+    like: f => (f.check ? 5 : 0) + (f.take ? 4 : 0) + (f.near ? 2 : 0) + f.closer * .5,
     say: f => f.check ? 'Check! Give the king no rest.' : f.take ? `Take the ${NAME[f.take]}. Grab first, ask later.` : f.near ? 'Get close to the king. That is where games end.' : f.closer > 0 ? 'Forward! Bring it towards the king.' : 'Not my usual pounce, but it is a strong move.',
     ouch: 'Ha! My turn to attack.'
   },
@@ -33,8 +33,8 @@ const COACH = {
     ouch: 'Aww. That will hurt in a minute.'
   },
   badminton: {
-    like: f => (f.check ? 3 : 0) + (f.target ? 3 + VAL[f.target.type] * .2 : 0) + Math.min(2, f.press.length) * 1.5 + (f.out ? 2 : 0),
-    say: f => { const p = f.press[0]; return f.check ? 'Smash! Check, and the king has to run.' : f.target ? `Drop shot! The ${NAME[f.target.type]} on ${f.target.square} has to move.` : f.take ? `Kill shot. Take the ${NAME[f.take]}.` : p ? `Play it at the ${NAME[p.type]} on ${p.square} and make them run.` : f.out ? 'Quick feet! Get this piece into the rally.' : f.castle ? 'Back to the middle of the court. King safe, ready for the next shot.' : 'Keep the rally going. Good shot, good position.'; },
+    like: f => (f.piece === 'b' ? 2 + f.far * .5 : 0) + (f.check ? 3 : 0) + (f.target ? 3 + VAL[f.target.type] * .2 : 0) + Math.min(2, f.press.length) * 1.5 + (f.out ? 2 : 0),
+    say: f => { const p = f.press[0]; return f.check ? 'Smash! Check, and the king has to run.' : f.target ? `Drop shot! The ${NAME[f.target.type]} on ${f.target.square} has to move.` : f.piece === 'b' && f.far > 1 ? 'A long shot with the bishop. Hit them from the back of the court.' : f.take ? `Kill shot. Take the ${NAME[f.take]}.` : p ? `Play it at the ${NAME[p.type]} on ${p.square} and make them run.` : f.out ? 'Quick feet! Get this piece into the rally.' : f.castle ? 'Back to the middle of the court. King safe, ready for the next shot.' : 'Keep the rally going. Good shot, good position.'; },
     ouch: 'Out! That one landed over the line.'
   },
   ged: {

@@ -15,6 +15,13 @@ const LOOKS = {
   pip: { skin: '#f7cfae', hair: 'tuft', tint: '#c8612c', eye: '#4c9a5b', top: '#7ac143', brow: '#9c4519', freckles: true },
   nora: { skin: '#8d5a3a', hair: 'curly', tint: '#2a1c18', eye: '#3a2418', top: '#f0a63a', brow: '#2a1c18' },
   bram: { skin: '#f0c4a0', hair: 'short', tint: '#7a5232', eye: '#4a6d8c', top: '#6a4c93', brow: '#5c3b22', beard: true },
+  lola: { skin: '#b97a50', hair: 'curly', tint: '#4a2a1a', eye: '#4a2f20', top: '#ffd23d', brow: '#3a2015', cheeks: true, rings: true },
+  finn: { skin: '#fbdcc6', hair: 'short', tint: '#b8522a', eye: '#4c9a5b', top: '#2f8f5b', brow: '#8a3a1a', freckles: true },
+  yuki: { skin: '#f6d3b3', hair: 'bob', tint: '#20222b', eye: '#3a2a20', top: '#f2f4fa', brow: '#20222b', cheeks: true },
+  marco: { skin: '#e2ad83', hair: 'tuft', tint: '#2f221d', eye: '#5a3d28', top: '#2f6fd0', brow: '#2f221d', beard: true },
+  amara: { skin: '#6f4429', hair: 'long', tint: '#1d1615', eye: '#2a1a12', top: '#19a05f', brow: '#1d1615', rings: true },
+  sven: { skin: '#fbdcc6', hair: 'short', tint: '#e8c46a', eye: '#4a86c0', top: '#2b4a7a', brow: '#b48a38', beard: true },
+  linh: { skin: '#edc29a', hair: 'tail', tint: '#1f1d26', eye: '#3a2a20', top: '#d8323c', brow: '#1f1d26' },
   rosa: { skin: '#d69c73', hair: 'bob', tint: '#3a2320', eye: '#4a2f20', top: '#c23b4b', brow: '#3a2320', rings: true }
 };
 export function person(name, evil) {

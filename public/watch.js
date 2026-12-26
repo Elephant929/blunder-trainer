@@ -1,7 +1,7 @@
 // Watch any two bots or coaches play each other.
 import { Chess } from './chess.js';
 import { Board } from './board.js';
-import { as, botMove, BOTS } from './bots.js';
+import { as, botMove, BOTS, newForm } from './bots.js';
 import { lineFor, speak, hush, chatty } from './voices.js';
 const $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms)), SPEED = { slow: ['Slow', 2800], normal: ['Normal', 1500], fast: ['Fast', 300] }, NAME = { w: 'White', b: 'Black' };
 
@@ -17,7 +17,7 @@ export function initWatch(app) {
   function pause() { if (m) { m.on = false; m.run = null; } hush(); }
   function stop() { pause(); m = null; }
   function start() { const p = {}; for (const s of 'wb') { p[s] = $('wsel' + s).value; p[s + 'e'] = $('wevil' + s).checked; } pick = p; app.set('watch', JSON.stringify(p)); begin(); }
-  function begin() { hush(); m = { moves: [], says: {}, said: 0, over: null, on: true }; say('w', 'start', 1); draw(); scrollTo(0, 0); run(); }
+  function begin() { hush(); m = { moves: [], says: {}, said: 0, form: { w: newForm(), b: newForm() }, over: null, on: true }; say('w', 'start', 1); draw(); scrollTo(0, 0); run(); }
   function say(s, when, chance) {
     const t = app.talk(), n = m.moves.length; if (!t.text && !t.voice || chance < 1 && (n - m.said < 4 || Math.random() > chance)) return;
     const text = lineFor(pick[s], when, pick[s + 'e']); if (!text) return; m.said = n; m.says = { s, text }; if (t.voice) speak(pick[s], text, { evil: pick[s + 'e'], volume: t.volume });
@@ -27,7 +27,7 @@ export function initWatch(app) {
     while (m === x && x.run === r && !x.over) { if (!await turn(x, r)) return; if (!x.on) return; }
   }
   async function turn(x, r) {
-    const c = game(), s = c.turn(), t = Date.now(), u = app.blocked() ? null : await botMove(bot(s), c.fen()); if (m !== x || x.run !== r) return false;
+    const c = game(), s = c.turn(), t = Date.now(), u = app.blocked() ? null : await botMove(bot(s), c.fen(), x.form[s]); if (m !== x || x.run !== r) return false;
     if (!u) { x.on = false; x.err = app.blocked() ? 'Finish your live game first.' : 'The engine stopped answering.'; draw(); return false; }
     if (x.on) await wait(Math.max(0, SPEED[speed][1] - (Date.now() - t))); if (m !== x || x.run !== r) return false;
     const v = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); x.moves.push(v.san); if (x.says.text && x.moves.length - x.said > 5) x.says = {};
