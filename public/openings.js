@@ -1,16 +1,17 @@
 // Play any opening: a list of every opening and gambit, the moves with what each one does, and practice against a bot or moving both sides.
 import { Chess } from './chess.js';
 import { Board } from './board.js';
+import { piece } from './look.js';
 import { engine, winPct } from './engine.js';
 import { evalAt } from './analysis.js';
 import { explain } from './coaches.js';
 import { loadBook, search, locate, known, nextMove, lineOf } from './openings-book.js';
-const $ = id => document.getElementById(id), GREEN = '#0b8a5d', TAG = 'open', KINDS = [['popular', 'Popular'], ['gambits', 'Gambits'], ['silly', 'Silly and online'], ['w', 'For White'], ['b', 'For Black'], ['all', 'All']];
+const $ = id => document.getElementById(id), GREEN = '#0b8a5d', TAG = 'open', KINDS = [['popular', 'Popular'], ['gambits', 'Gambits'], ['silly', 'Silly and online'], ['all', 'All']];
 const wait = ms => new Promise(f => setTimeout(f, ms)), uciOf = m => m.from + m.to + (m.promotion || '');
 
 // app: {esc, bots, last, play, back, blocked, toast}
 export function initOpenings(app) {
-  const { esc } = app, board = new Board($('ob'), onMove); let book = null, kind = 'popular', q = '', shown = 30, s = null; // s: {o, line, me, mode, at, moves, ...}
+  const { esc } = app, board = new Board($('ob'), onMove); let book = null, side = null, kind = 'popular', q = '', shown = 30, s = null; // s: {o, line, me, mode, at, moves, ...}
   const game = (moves = s.moves) => { const c = new Chess(); for (const m of moves) c.move(m); return c; }, hist = moves => game(moves).history({ verbose: true });
   const sideName = x => x === 'w' ? 'White' : 'Black', turn = n => n % 2 ? 'b' : 'w', no = i => i % 2 ? '' : i / 2 + 1 + '.', what = (c, san) => { const m = c.move(san), fen = m.before; c.undo(); return explain(fen, uciOf(m)) || `${san}.`; };
 
@@ -21,13 +22,21 @@ export function initOpenings(app) {
   }
   function drawList() {
     engine.cancel(TAG); s = null; $('v-open').classList.add('pick'); board.set({ fen: new Chess().fen() });
-    $('op').innerHTML = `<button data-o="exit">‹ Play</button><h2 style="margin-top:14px">Play any opening</h2><p>Pick an opening or gambit. You get every move and what it does. Then practise it against a bot, or move both sides yourself.</p><label for="oq">Search ${book.list.length.toLocaleString()} openings</label><input id="oq" type="search" autocomplete="off" placeholder="Cow, Alien Gambit, Sicilian…" value="${esc(q)}"><div class="chipbar">${KINDS.map(([k, t]) => `<button data-o="kind" data-k="${k}" aria-pressed="${k === kind}">${t}</button>`).join('')}</div><div id="olist"></div>`;
+    if (!side) return drawSides(); const t = sideName(side), n = search(book, '', 'all', side).length;
+    $('op').innerHTML = `<button data-o="sides">‹ White or Black</button><h2 style="margin-top:14px">Openings to play for ${t}</h2><label for="oq">Search ${n.toLocaleString()} openings</label><input id="oq" type="search" autocomplete="off" placeholder="${side === 'w' ? 'Cow, Alien Gambit, London…' : 'Caro-Kann, Stafford, Sicilian…'}" value="${esc(q)}"><div class="chipbar">${KINDS.map(([k, t]) => `<button data-o="kind" data-k="${k}" aria-pressed="${k === kind}">${t}</button>`).join('')}</div><div id="olist"></div>`;
+    drawRows(); $('oq').oninput = e => { q = e.target.value; shown = 30; drawRows(); };
+  }
+  function drawSides() {
+    const card = (x, t) => `<button data-o="side" data-side="${x}"><img alt="" src="${piece(x + 'k')}"><span><b>Openings to play for ${t}</b><small>${search(book, '', 'all', x).length.toLocaleString()} openings and gambits</small></span></button>`;
+    $('op').innerHTML = `<button data-o="exit">‹ Play</button><h2 style="margin-top:14px">Play any opening</h2><p>Which side do you want to play? You get every move and what it does. Then practise it against a bot, or move both sides yourself.</p><div class="sides">${card('w', 'White')}${card('b', 'Black')}</div><label for="oq" style="margin-top:18px">Or search all ${book.list.length.toLocaleString()} openings</label><input id="oq" type="search" autocomplete="off" placeholder="Cow, Alien Gambit, Sicilian…" value="${esc(q)}"><div id="olist"></div>`;
     drawRows(); $('oq').oninput = e => { q = e.target.value; shown = 30; drawRows(); };
   }
   function drawRows() {
-    const l = search(book, q, kind), txt = o => o.moves.map((m, i) => (no(i) && no(i) + ' ') + m).join(' ');
-    $('olist').innerHTML = l.slice(0, shown).map(o => `<button class="item" data-o="open" data-n="${esc(o.name)}"><span><b>${esc(o.name)}</b><small>${esc(txt(o))}</small></span><span class="n">${sideName(o.side)}</span></button>`).join('') + (l.length > shown ? `<button data-o="more">Show more (${l.length - shown} left)</button>` : '') || `<p>Nothing found${q ? ` for “${esc(q)}”` : ''}. ${kind === 'all' ? 'Try fewer letters.' : 'Try All.'}</p>`;
+    if (!side && !q.trim()) return $('olist').innerHTML = ''; const l = search(book, q, kind, side), txt = o => o.moves.map((m, i) => (no(i) && no(i) + ' ') + m).join(' ');
+    $('olist').innerHTML = l.slice(0, shown).map(o => `<button class="item" data-o="open" data-n="${esc(o.name)}"><span><b>${esc(o.name)}</b><small>${esc(txt(o))}</small></span>${side ? '' : `<span class="n">${sideName(o.side)}</span>`}</button>`).join('') + (l.length > shown ? `<button data-o="more">Show more (${l.length - shown} left)</button>` : '') || elsewhere();
   }
+  // Nothing on this side: say so, and offer the other side when it is there.
+  function elsewhere() { if (!side) return '<p>Nothing found. Try fewer letters.</p>'; const n = search(book, q, 'all', side === 'w' ? 'b' : 'w').length, t = sideName(side === 'w' ? 'b' : 'w'); return `<p>Nothing found for ${sideName(side)}.${n ? '' : ' Try fewer letters.'}</p>${n ? `<div class="row"><button class="go" data-o="swap">See ${n} for ${t}</button></div>` : ''}`; }
   function open(o) { s = { o, line: lineOf(book, o), me: o.side, mode: 'learn', at: 0, moves: [], hints: true, surprise: true }; $('v-open').classList.remove('pick'); draw(); scrollTo(0, 0); }
   function setMode(mode) { engine.cancel(TAG); Object.assign(s, { mode, at: 0, moves: [], note: '', tip: null, off: null, ended: null, busy: false, own: 0, run: {} }); draw(); if (mode === 'bot') go(); if (mode === 'both') look(); }
 
@@ -49,7 +58,7 @@ export function initOpenings(app) {
       body = `<div class="say" role="status"><p><b>${esc(name || 'Start')}</b></p><p>${c.isCheckmate() ? 'Checkmate.' : mine ? `${t} to move. In this opening: ${esc(what(c, mine))}` : node ? `${t} to move. You have gone your own way, but these moves are known too.` : s.best?.at === s.moves.join(' ') ? `${t} to move. No named opening from here. A good move: ${esc(what(c, s.best.san))}` : `${t} to move. No named opening from here.`}</p></div><div class="row"><button data-o="undo" ${s.moves.length ? '' : 'disabled'}>Take back</button><button data-o="again">Start over</button><button data-o="play1">Play on from here</button></div>${L.length ? `<h3>What ${t} can play</h3>${L.map(x => `<button class="item" data-o="pick" data-san="${esc(x.san)}"><span><b>${esc(x.san)}</b><small>${esc(x.name || 'Leads to other openings')}</small></span><span class="n">${x.san === mine ? 'This opening' : ''}</span></button>`).join('')}${k.length > L.length ? `<button data-o="allk">Show all ${k.length}</button>` : ''}` : ''}${steps(s.moves, s.moves.length, 'cut')}`;
     }
     board.set({ fen: c.fen(), flip: me === 'b', last, move, arrows });
-    $('op').innerHTML = `<button data-o="list">‹ All openings</button><h2 style="margin-top:14px">${esc(o.name)}</h2><div class="chipbar">${tabs.map(([k, t]) => `<button data-o="mode" data-m="${k}" aria-pressed="${k === mode}">${t}</button>`).join('')}</div>${body}<div ${o.setup ? 'hidden' : ''}><label for="ome2" style="margin-top:14px">You play</label><select id="ome2"><option value="w">White</option><option value="b" ${me === 'b' ? 'selected' : ''}>Black</option></select></div>`;
+    $('op').innerHTML = `<button data-o="list">‹ ${side ? `Openings for ${sideName(side)}` : 'All openings'}</button><h2 style="margin-top:14px">${esc(o.name)}</h2><div class="chipbar">${tabs.map(([k, t]) => `<button data-o="mode" data-m="${k}" aria-pressed="${k === mode}">${t}</button>`).join('')}</div>${body}<div ${o.setup ? 'hidden' : ''}><label for="ome2" style="margin-top:14px">You play</label><select id="ome2"><option value="w">White</option><option value="b" ${me === 'b' ? 'selected' : ''}>Black</option></select></div>`;
     $('ome2').onchange = e => { s.me = e.target.value; s.odds = ''; setMode(s.mode); }; const x = $('osur'); if (x) x.onchange = e => s.surprise = e.target.checked;
   }
   const who = i => turn(i) === s.me ? 'you' : 'they';
@@ -97,7 +106,7 @@ export function initOpenings(app) {
   async function look() { const x = s, n = s.moves.length; engine.cancel(TAG); const c = game(); if (locate(book, s.moves).node?.next.size || c.isGameOver()) return; const r = await evalAt(c.fen(), { ms: 500, tag: TAG }); if (s !== x || s.mode !== 'both' || s.moves.length !== n || !r?.[0]?.pv[0]) return; const u = r[0].pv[0]; s.best = { at: s.moves.join(' '), san: c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san }; draw(); }
 
   const acts = {
-    reload: show, exit: () => app.back(), kind: b => { kind = b.dataset.k; shown = 30; const y = scrollY; drawList(); scrollTo(0, y); }, more: () => { shown += 60; drawRows(); }, open: b => open(book.names.get(b.dataset.n)), list: () => { drawList(); scrollTo(0, 0); },
+    reload: show, sides: () => { side = null; q = ''; kind = 'popular'; drawList(); scrollTo(0, 0); }, side: b => { side = b.dataset.side; shown = 30; drawList(); scrollTo(0, 0); }, swap: () => { side = side === 'w' ? 'b' : 'w'; shown = 30; drawList(); }, exit: () => app.back(), kind: b => { kind = b.dataset.k; shown = 30; const y = scrollY; drawList(); scrollTo(0, y); }, more: () => { shown += 60; drawRows(); }, open: b => open(book.names.get(b.dataset.n)), list: () => { drawList(); scrollTo(0, 0); },
     mode: b => setMode(b.dataset.m), next: () => { s.at++; draw(); }, prev: () => { s.at--; draw(); }, goto: b => { s.at = +b.dataset.i; draw(); },
     hints: () => { s.hints = !s.hints; draw(); }, again: () => setMode(s.mode), undo: () => { s.moves.pop(); draw(); look(); }, cut: b => { s.moves.length = +b.dataset.i; draw(); look(); }, pick: b => { s.moves.push(b.dataset.san); s.all = false; draw(); look(); }, allk: () => { s.all = true; draw(); },
     play: () => app.play(game().fen(), $('obot2').value, s.me), play1: () => app.playFrom(game().fen(), s.me)

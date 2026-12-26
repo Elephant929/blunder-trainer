@@ -4,7 +4,8 @@ let book = null;
 const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, '').toLowerCase();
 // Other names people use for a line in the list.
 const ALSO = { 'Amar Opening': 'ammonia opening', 'Bongcloud Attack': 'bongcloud opening meme', 'Italian Game: Two Knights Defense, Fried Liver Attack': 'fried liver', 'Sicilian Defense: Smith-Morra Gambit': 'morra', 'Hippopotamus Defense': 'hippo', 'Italian Game: Evans Gambit': 'evans', 'Blackmar-Diemer Gambit': 'bdg', 'Zukertort Opening: Tennison Gambit': 'icbm', 'Queen\'s Pawn Game: London System': 'london' };
-export const POPULAR = ['Cow Opening', 'Alien Gambit', 'Martian Gambit', 'ICBM Gambit (Intercontinental Ballistic Missile)', 'Petrov\'s Defense: Stafford Gambit', 'Italian Game: Evans Gambit', 'King\'s Gambit', 'Queen\'s Gambit', 'Danish Gambit', 'Vienna Gambit, with Max Lange Defense', 'Four Knights Game: Halloween Gambit', 'Italian Game: Two Knights Defense, Fried Liver Attack', 'Sicilian Defense: Smith-Morra Gambit', 'Englund Gambit: Main Line', 'Blackmar-Diemer Gambit', 'Italian Game', 'Ruy Lopez', 'Caro-Kann Defense', 'French Defense', 'Sicilian Defense: Najdorf Variation', 'Scandinavian Defense', 'King\'s Indian Defense', 'Bongcloud Attack', 'Scholar\'s Mate'];
+export const POPULAR = ['Cow Opening', 'Alien Gambit', 'Martian Gambit', 'ICBM Gambit (Intercontinental Ballistic Missile)', 'Italian Game', 'Italian Game: Evans Gambit', 'Italian Game: Two Knights Defense, Fried Liver Attack', 'King\'s Gambit', 'Queen\'s Gambit', 'Queen\'s Pawn Game: London System', 'Ruy Lopez', 'Scotch Game', 'Danish Gambit', 'Vienna Gambit, with Max Lange Defense', 'Four Knights Game: Halloween Gambit', 'Sicilian Defense: Smith-Morra Gambit', 'Blackmar-Diemer Gambit', 'English Opening', 'Bongcloud Attack', 'Scholar\'s Mate',
+  'Cow Opening, for Black', 'Petrov\'s Defense: Stafford Gambit', 'Englund Gambit: Main Line', 'Caro-Kann Defense', 'French Defense', 'Scandinavian Defense', 'Sicilian Defense: Najdorf Variation', 'Sicilian Defense: Dragon Variation', 'King\'s Indian Defense', 'Slav Defense', 'Queen\'s Gambit Declined', 'Queen\'s Gambit Accepted', 'Dutch Defense', 'Pirc Defense', 'Benko Gambit', 'Indian Defense: Budapest Gambit', 'Latvian Gambit', 'Italian Game: Two Knights Defense, Traxler Counterattack', 'Blackburne Shilling Gambit', 'Hippopotamus Defense', 'Fool\'s Mate'];
 const SILLY = /cow opening|alien|martian|icbm|bongcloud|potato|shilling|fools mate|scholars mate|hippo|orangutan|drunken|monkeys bum|toilet|crab|halloween|fried fox|creepy|jerome|frankenstein|wayward queen|grob|lemming|crocodile|sodium|vulture|pterodactyl|amar opening|elephant|kangaroo|horsefly|raptor|snake|hammerschlag|barnes opening$|stafford|fishing pole|ware opening|global|double duck/;
 
 export async function loadBook(text) {
@@ -20,16 +21,23 @@ export async function loadBook(text) {
   for (const o of list) { o.setup = o.code === '~'; o.gambit = /gambit/i.test(o.name); o.silly = SILLY.test(plain(o.name)); o.side = owner(o, names); o.find = plain(`${o.name} ${ALSO[o.name] || ''} ${o.code}`); }
   return book = { root, list, names };
 }
-// Whose opening it is: the side that offers the gambit, Black for a defence, otherwise the side that made the naming move.
+// Whose opening it is. The last part of the name decides: a defence or counter is Black's, a gambit belongs to whoever offers it,
+// and accepting or declining one is the other side's choice. Anything else belongs to the side that made the naming move.
+const other = x => x === 'w' ? 'b' : 'w';
 function owner(o, names) {
-  if (/, for Black$/.test(o.name)) return 'b'; if (o.setup) return 'w'; const by = x => x.first.length % 2 ? 'w' : 'b', i = o.name.search(/gambit(?!.*gambit)/i);
-  if (i >= 0) { const base = names.get(o.name.slice(0, i + 6)); return by(base || o); }
-  const part = o.name.split(/[:,] /).at(-1); return /defen[sc]e|counterattack/i.test(part) ? 'b' : /attack|system|mate/i.test(part) ? by(o) : /defen[sc]e/i.test(o.name) ? 'b' : by(names.get(o.name.split(/[:,]/)[0]) || o);
+  if (/, for Black$/.test(o.name)) return 'b'; if (o.setup) return 'w';
+  const by = x => x.first.length % 2 ? 'w' : 'b', name = o.name.replace(/, with .*/, ''), part = name.split(/[:,] /).at(-1), offers = n => by(names.get(n.slice(0, n.search(/gambit(?!.*gambit)/i) + 6)) || o);
+  if (/counter|defen[sc]e(?! gambit)/i.test(part) && !/^anti-/i.test(part)) return 'b';
+  if (/gambit/i.test(part)) return /(accepted|declined)$/i.test(part) ? other(offers(name)) : offers(name);
+  if (/attack|system|mate|trap/i.test(part)) return by(o);
+  if (/gambit/i.test(name)) return /declined/i.test(name) ? other(offers(name)) : offers(name);
+  if (/^[^:]*defen[sc]e: ([^:]*, )?(Alapin|Exchange|Advance|Panov|Accelerated Panov|Closed|Nyezhmetdinov-Rossolimo|Moscow|Fantasy|Sämisch|Averbakh)/i.test(name) && !/^Semi-Slav/.test(name) || /^French Defense: Tarrasch/.test(name) || part === 'Four Knights Game') return 'w'; // what White picks against a defence
+  return /defen[sc]e/i.test(name) ? 'b' : by(names.get(name.split(/[:,]/)[0]) || o);
 }
-// kind: 'popular', 'gambits', 'silly', 'w', 'b' or 'all'. Words in q may come in any order.
-export function search({ list, names }, q, kind) {
-  const w = plain(q).split(/\s+/).filter(Boolean); if (!w.length && kind === 'popular') return POPULAR.map(n => names.get(n)).filter(Boolean);
-  const l = list.filter(o => (kind === 'gambits' ? o.gambit : kind === 'silly' ? o.silly : kind === 'w' || kind === 'b' ? o.side === kind : true) && w.every(x => o.find.includes(x)));
+// side: 'w' or 'b', or nothing for both. kind: 'popular', 'gambits', 'silly' or 'all'. Words in q may come in any order.
+export function search({ list, names }, q, kind, side) {
+  const w = plain(q).split(/\s+/).filter(Boolean), of = o => o && (!side || o.side === side); if (!w.length && kind === 'popular') return POPULAR.map(n => names.get(n)).filter(of);
+  const l = list.filter(o => of(o) && (w.length || kind !== 'gambits' || o.gambit) && (w.length || kind !== 'silly' || o.silly) && w.every(x => o.find.includes(x)));
   return w.length ? l.sort((a, b) => !plain(a.name).startsWith(w[0]) - !plain(b.name).startsWith(w[0]) || a.name.length - b.name.length) : l;
 }
 // Where a run of moves (SAN) stands in the book: {node, name}. node is null once it has left the book; name is the last one passed.
