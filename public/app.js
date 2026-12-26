@@ -8,6 +8,7 @@ import { findPuzzles } from './tactics.js';
 import { advise, judge, RATE } from './coaches.js';
 import { BOTS } from './bots.js';
 import { SETS, BOARDS, boardColours, setBoard, setPieces } from './look.js';
+import { initPeople, liveNow } from './lichess.js';
 import { initPlay } from './play.js';
 import { isFen, split, head, positions, SAMPLE } from './pgn.js';
 const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -167,7 +168,7 @@ function drawScan(text, f) {
 }
 // One game at a time, one search at a time. Each game is saved before the next begins, so stopping loses nothing.
 async function startScan(ids, minor = $('minor').checked) {
-  if (sc) return toast('A scan is already running.'); ids = ids.slice(0, MAX_SCAN); if (!ids.length) return toast('There are no unscanned games in the list. Load older games or refresh.');
+  if (liveNow()) return toast('Scanning is off during a live game.'); if (sc) return toast('A scan is already running.'); ids = ids.slice(0, MAX_SCAN); if (!ids.length) return toast('There are no unscanned games in the list. Load older games or refresh.');
   const me = sc = { ids: [...ids], n: ids.length, added: 0, extra: [], failed: 0 }, live = () => sc === me; scEnd = null; sel.clear(); scanKeep({ ids: me.ids, minor }); drawScan('Starting the engine (a 7 MB download the first time)…', 0); drawGames(); awake();
   if (!await engine.start()) { if (live()) { sc = null; scEnd = { text: 'The engine could not start in this browser, so games can’t be scanned here.' }; drawScan(); } return; }
   while (live() && me.ids.length) {
@@ -216,9 +217,11 @@ function showPly(b, board, flip) {
 let view = 'train';
 function route() {
   $('toast').hidden = true;
-  view = ['play', 'add', 'deck', 'find'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'train';
+  view = ['play', 'add', 'deck', 'find', 'live'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'train';
+  if (people?.playing() && view !== 'live') { toast('Finish your live game first.'); view = 'live'; history.replaceState(null, '', '#live'); }
+  if (view === 'live' && !people?.has()) view = 'play'; $('v-live').hidden = view !== 'live';
   if (view === 'find' && !puz?.active()) view = 'deck';
-  $('v-find').hidden = view !== 'find'; for (const v of ['train', 'play', 'add', 'deck']) { $('v-' + v).hidden = v !== view; v === (view === 'find' ? 'deck' : view) ? $('n-' + v).setAttribute('aria-current', 'page') : $('n-' + v).removeAttribute('aria-current'); }
+  $('v-find').hidden = view !== 'find'; for (const v of ['train', 'play', 'add', 'deck']) { $('v-' + v).hidden = v !== view; v === (view === 'find' ? 'deck' : view === 'live' ? 'play' : view) ? $('n-' + v).setAttribute('aria-current', 'page') : $('n-' + v).removeAttribute('aria-current'); }
   if (view === 'play') game?.show(); if (view === 'train' && (!tr || tr.stage === 'idle')) nextCard(); refresh();
 }
 function refresh() {
@@ -453,7 +456,7 @@ function drawFinds(L) {
 }
 // Looks through a few games for best-move and brilliant puzzles. Each game is saved before the next begins.
 async function startFind() {
-  if (sc) return toast('A scan is already running.'); const gs = unfound().slice(0, Math.min(MAX_SCAN, +$('fn').value)); if (!gs.length) return toast(allGames().length ? 'All the games in your list have been looked through. Load older games under Add.' : 'Get your games first, under Add.');
+  if (liveNow()) return toast('Scanning is off during a live game.'); if (sc) return toast('A scan is already running.'); const gs = unfound().slice(0, Math.min(MAX_SCAN, +$('fn').value)); if (!gs.length) return toast(allGames().length ? 'All the games in your list have been looked through. Load older games under Add.' : 'Get your games first, under Add.');
   const me = sc = { ids: [], n: gs.length, added: 0, find: true }, live = () => sc === me, c = { best: 0, brill: 0, back: 0 }; let failed = 0; scEnd = null; drawScan('Starting the engine (a 7 MB download the first time)…', 0); drawDeck(); awake();
   if (!await engine.start()) { if (live()) { sc = null; scEnd = { text: 'The engine could not start in this browser, so games can’t be looked through here.' }; refresh(); } return; }
   for (const [k, g] of gs.entries()) {
@@ -504,7 +507,7 @@ const acts = {
   puzzles: () => { if (view === 'train' && tr?.stage === 'idle') mode = 'danger'; scEnd = null; location.hash = 'deck'; }, signdeck: signin, playcard: b => { flushNote(); const L = deckList().map(([id]) => id), i = L.indexOf(b.dataset.id); queue = L.slice(i + 1); location.hash = 'train'; nextCard(b.dataset.id); scrollTo(0, 0); },
   settings: () => { const d = $('dlg'), now = getPref('pieces') || 'classic', bd = getPref('board') || 'blue', own = bd.includes(','), [lt, dk0] = boardColours(bd); d.dataset.id = ''; d.innerHTML = `<h3>Settings</h3><fieldset><legend>Board</legend><div class="boards">${Object.entries(BOARDS).map(([k, [t, l, dk]]) => `<label><input type="radio" name="bset" value="${k}" ${k === bd ? 'checked' : ''}><i style="background:conic-gradient(${dk} 25%,${l} 0 50%,${dk} 0 75%,${l} 0)"></i>${t}</label>`).join('')}<label><input type="radio" name="bset" value="own" ${own ? 'checked' : ''}><i id="ownsw"></i>My own</label></div><div class="row" id="ownrow" ${own ? '' : 'hidden'}><label class="check"><input type="color" id="olt" value="${lt}"> Light squares</label><label class="check"><input type="color" id="odk" value="${dk0}"> Dark squares</label></div></fieldset><fieldset><legend>Pieces</legend>${Object.entries(SETS).map(([k, [t, s]]) => `<label class="set"><input type="radio" name="pset" value="${k}" ${k === now ? 'checked' : ''}><span>${t}</span><span class="row6">${[...'pnbrqk'].map(x => `<img alt="" src="${s['w' + x]}">`).join('')}${[...'pnbrqk'].map(x => `<img alt="" src="${s['b' + x]}">`).join('')}</span></label>`).join('')}</fieldset><label class="check"><input type="checkbox" id="spre" ${getPref('pre') === '0' ? '' : 'checked'}> Premoves</label><p class="dim">Choose your next move while your opponent is thinking. To cancel a premove, tap Cancel premove or an empty square.</p><div class="row"><button class="go" data-a="closedlg">Done</button></div>`; d.showModal(); const mine = () => { const v = $('olt').value + ',' + $('odk').value; $('ownsw').style.background = `conic-gradient(${$('odk').value} 25%,${$('olt').value} 0 50%,${$('odk').value} 0 75%,${$('olt').value} 0)`; return v; }, use = v => { setPref('board', v); setBoard(v); }; mine();
     d.querySelectorAll('[name=bset]').forEach(x => x.onchange = () => { $('ownrow').hidden = x.value !== 'own'; use(x.value === 'own' ? mine() : x.value); }); for (const k of ['olt', 'odk']) $(k).oninput = () => use(mine());
-    d.querySelectorAll('[name=pset]').forEach(x => x.onchange = () => { setPref('pieces', x.value); setPieces(x.value); refresh(); }); $('spre').onchange = e => { setPref('pre', e.target.checked ? '1' : '0'); game.redraw(); }; },
+    d.querySelectorAll('[name=pset]').forEach(x => x.onchange = () => { setPref('pieces', x.value); setPieces(x.value); refresh(); }); $('spre').onchange = e => { setPref('pre', e.target.checked ? '1' : '0'); game.redraw(); people.redraw(); }; },
   playon: () => { const d = $('dlg'), f = d.dataset.fen, b = $('obot').value, m = $('ome').value; d.close(); takeOver(f, b, m); }, fromhere: () => playFrom(rv.d?.fen || rv.pos[rv.ply].fen, rv.me), coach: b => { setPref('coach', b.dataset.c); drawCoach(); },
   pmode: b => { mode = b.dataset.m; deckN = 48; drawDeck(); }, findgo: startFind, playfind: b => { const L = findList().map(([id]) => id); puz.start(L.slice(L.indexOf(b.dataset.id))); location.hash = 'find'; },
   playall: () => { if (mode !== 'danger') { puz.start(findList().map(([id]) => id)); return location.hash = 'find'; } flushNote(); queue = deckList().map(([id]) => id); location.hash = 'train'; nextCard(); scrollTo(0, 0); },
@@ -541,14 +544,22 @@ function playFrom(fen, me) {
 }
 let game = null;
 const setPref = (k, v) => { try { localStorage.setItem('bt-set:' + k, v); } catch {} }, getPref = k => { try { return localStorage.getItem('bt-set:' + k); } catch { return null; } };
-game = initPlay({ premoves: () => getPref('pre') !== '0', esc, toast, games: () => readKey(key('play')), save: (id, d) => save('play', id, d), clear: () => localStorage.removeItem(key('play')), current: () => readKey(key('playing')).id, setCurrent: id => { try { localStorage.setItem(key('playing'), JSON.stringify({ id })); } catch {} }, player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
+let people = null;
+game = initPlay({ people: () => people.panel(), connect: () => people.connect(), premoves: () => getPref('pre') !== '0', esc, toast, games: () => readKey(key('play')), save: (id, d) => save('play', id, d), clear: () => localStorage.removeItem(key('play')), current: () => readKey(key('playing')).id, setCurrent: id => { try { localStorage.setItem(key('playing'), JSON.stringify({ id })); } catch {} }, player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
   saveCard: (d, g, me) => { const id = cardId(d), old = cards.get(id); save('cards', id, makeCard(withSaved(d), g, me, old?.note || '', old)); },
   solved: id => { const f = finds.get(id); if (f) save('finds', id, { ...f, solved: true }); }, coach: () => getPref('coach') || 'ged', setCoach: v => setPref('coach', v), open: id => { const g = allGames().find(g => g.id === id); g && openGame(g); },
   recent: () => allGames().sort((a, b) => stamp(b).localeCompare(stamp(a))).slice(0, 5).map(g => ({ id: g.id, white: g.white, black: g.black, info: [outcome(g), fmtDate(g.date), g.opening].filter(Boolean).join(', ') })),
   review: (pgn, me) => { openGame(head(pgn)); if (rv && rv.me !== me) { rv.me = me; drawHead(); drawEdit(); drawReview(); scan(); } } });
 
+/* ---------- real people ---------- */
+people = initPeople({ esc, toast, premoves: () => getPref('pre') !== '0', panel: () => game.panel(), review: (pgn, me) => { openGame(head(pgn)); if (rv && rv.me !== me) { rv.me = me; drawHead(); drawEdit(); drawReview(); scan(); } },
+  show: () => { if (location.hash === '#live') route(); else location.hash = 'live'; scrollTo(0, 0); }, leave: () => { location.hash = 'play'; game.people(); }, refreshGames: () => { location.hash = 'add'; refreshGames(); },
+  // Everything that uses the engine stops when a game against a person begins.
+  quiet: () => { stopScan(); if (rv) closeReview(); game.park(); if ($('dlg').open) $('dlg').close(); engine.stopAll(); } });
+engine.blocked = () => people.playing() || liveNow();
+
 /* ---------- start ---------- */
-const linked = new URLSearchParams(location.search).get('player'); let last = ''; try { last = localStorage.getItem('bt:last') || ''; } catch {}
+const back = people.returned(), linked = new URLSearchParams(location.search).get('player'); let last = ''; try { last = localStorage.getItem('bt:last') || ''; } catch {}
 setPieces(getPref('pieces')); setBoard(getPref('board')); setPlayer(linked || last); loadDeck(); game.load();
 if (player && !cards.size && !location.hash) history.replaceState(null, '', '#add');
-route(); if (player) getGames(player); sync();
+if (back) game.people(); route(); if (player) getGames(player); sync(); if (people.wasLive()) people.connect();

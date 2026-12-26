@@ -2,6 +2,7 @@
 export const winPct = s => s.mate != null ? (s.mate > 0 ? 100 : 0) : 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * s.cp)) - 1);
 let worker, state = 'off', queue = [], cur = null, waiters = [];
 export const engine = {
+  blocked: null,
   get failed() { return state === 'failed'; },
   start() {
     if (state === 'ready') return Promise.resolve(true);
@@ -28,10 +29,12 @@ export const engine = {
   // With elo, the engine plays at that rating, and the array's `move` is the move it picks.
   // Resolves to [{cp|mate, pv:[uci]}] from the side to move, or null if cancelled or unavailable.
   async go(fen, { ms = 300, mpv = 1, tag = '', elo = 0 } = {}) {
-    if (!await this.start()) return null;
+    // blocked is set by the app: no computer help while a live game against a person is on.
+    if (this.blocked?.() || !await this.start() || this.blocked?.()) return null;
     return new Promise(res => { const q = { fen, ms, mpv, tag, elo, res }, i = queue.findIndex(x => x.tag !== 'play'); tag === 'play' && i >= 0 ? queue.splice(i, 0, q) : queue.push(q); // a live game goes ahead of a scan
       pump(); });
   },
+  stopAll() { for (const t of new Set([cur?.tag, ...queue.map(q => q.tag)])) if (t != null) this.cancel(t); },
   cancel(tag) {
     queue = queue.filter(q => q.tag !== tag || (q.res(null), false));
     if (cur?.tag === tag && !cur.dead) { cur.dead = true; worker.postMessage('stop'); }

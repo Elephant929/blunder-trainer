@@ -10,6 +10,8 @@ Turn the mistakes from your own Chess.com games into flashcards, and practise th
 
 Sign in with your username and a PIN of your choice to open the same flashcards in any browser. To send someone a link that opens with their games, add their username: `?player=USERNAME`.
 
+You can also play real people on Lichess with your own account (`public/lichess.js`, using its Board API). The engine is off for the whole game, because Lichess forbids computer help.
+
 **Settings** has board colours, cat pieces and premoves.
 
 ## How it works
