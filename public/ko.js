@@ -26,6 +26,6 @@ export function ko(o) {
     const out = ac.createGain(), t = ac.currentTime + .05; out.gain.value = o.volume; out.connect(ac.destination); quit.push(() => { out.gain.setTargetAtTime(0, ac.currentTime, .03); setTimeout(() => out.disconnect(), 300); });
     boom(ac, out, t); boom(ac, out, t + STEP[1] / 1000, true); boom(ac, out, t + STEP[2] / 1000);
     const call = async (f, ms) => { const b = await load(ac, f); if (!b || over) return; const s = ac.createBufferSource(); s.buffer = b; s.connect(out); s.start(Math.max(ac.currentTime, t + ms / 1000)); quit.push(() => s.stop()); if (heard.push(f) > 9) heard.shift(); };
-    call(o.kind === 'lose' ? 'you_lose' : o.kind === 'watch' ? 'winner' : o.flawless ? 'flawless_victory' : 'you_win', STEP[2] + 120);
+    call('ko', STEP[1] + 60); call(o.kind === 'lose' ? 'you_lose' : o.kind === 'watch' ? 'winner' : o.flawless ? 'flawless_victory' : 'you_win', STEP[2] + 120);
   });
 }

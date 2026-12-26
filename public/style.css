@@ -128,3 +128,5 @@ dialog .dhead{position:sticky;top:calc(-1*var(--dpad,20px));z-index:5;display:fl
 @keyframes kofade{from{opacity:0}to{opacity:1}}@keyframes kobye{from{opacity:1}to{opacity:0}}
 .ko.calm *{animation:none!important}.calm .kofin{display:none}.calm .korays{opacity:.4}.calm .kobig{animation:kobye .4s 2.8s forwards!important}.calm .kobig b{opacity:1}.calm .kores{animation:kofade .4s 3.1s both!important}
 .ko{outline:none}
+.coachcard{display:grid;grid-template-columns:auto 1fr;gap:12px 14px;align-items:center;padding:14px 12px;margin:0 0 14px;border:2px solid var(--sun);border-radius:12px;background:var(--soft)}.coachcard h3,.coachcard p{margin:0}.coachcard .go{margin-top:10px}.coachcard .pickcoach{grid-column:1/-1}
+.swap{display:grid;justify-items:center;gap:6px;padding:8px;min-width:80px}.swap small{font-weight:500;text-decoration:underline;text-underline-offset:3px}.dice{color:#1b1f2e;background:var(--sun);font-size:26px;font-weight:700}.orbot{margin:18px 0 10px}
