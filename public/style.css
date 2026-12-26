@@ -24,7 +24,7 @@ h2{font-size:clamp(26px,4vw,34px);line-height:1.1;margin:0 0 12px;text-wrap:bala
 .board img{position:absolute;left:0;top:0;width:12.5%;height:12.5%;pointer-events:none;transition:transform .18s}
 .board img.drag{transition:none;z-index:3}.board svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 .promo{position:absolute;inset:0;background:#0d1330b0;display:flex;align-items:center;justify-content:center;gap:6px;z-index:5}.promo button{width:20%;aspect-ratio:1;background:var(--lt);padding:0;border:0}.promo img{position:static;width:100%;height:100%}
-.steps{display:flex;align-items:center;gap:6px;color:#fff}.steps button{background:#ffffff22;color:#fff;border:0;width:52px;font-size:22px;line-height:1}.steps span{min-width:110px;text-align:center}
+.steps{display:flex;align-items:center;gap:6px;color:#fff}.steps button{background:#ffffff22;color:#fff;border:0;width:52px;font-size:22px;line-height:1}.here{display:block;margin:10px auto 4px}.steps span{min-width:110px;text-align:center}
 button,input,select,textarea{font:inherit;color:inherit}
 button{min-height:44px;padding:8px 16px;border-radius:9px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:500}
 button:hover{border-color:currentColor}button:disabled{opacity:.5;cursor:default}
@@ -92,7 +92,7 @@ input[type=color]{width:48px;height:44px;padding:3px;flex:none}#ownrow{margin-to
 .bubble{position:relative;background:var(--soft);border-radius:12px;padding:10px 14px;margin:2px 0 14px;font-weight:500}.bubble::before{content:"";position:absolute;left:22px;top:-8px;border:8px solid transparent;border-top:0;border-bottom-color:var(--soft)}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pair label{font-weight:400}.pair select{width:100%;margin-top:4px}
 .panel,.wrap{zoom:var(--tx,1)}
-.brill #rhead,.brill #rcoach,.brill #redit,.brill #rlist,.brill .steps{display:none!important}.brilliant{border-left:5px solid var(--sun)}
+.brill #rhead,.brill #rcoach,.brill #redit,.brill #rlist,.brill #rreport,.brill .here,.brill .steps{display:none!important}.brilliant{border-left:5px solid var(--sun)}
 .after{margin-top:22px}#stext h3{margin-top:18px}#sbox .row{margin-bottom:6px}#sbox .row button{flex:1}
 .chipbar{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.chipbar button{padding:6px 12px;min-height:40px}.chipbar [aria-pressed=true]{background:var(--sun);color:#151a33;border-color:var(--sun)}
 .omoves{list-style:none;padding:0;margin:0 0 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px}.omoves li{display:grid;grid-template-columns:28px 1fr 1fr;gap:4px;align-items:center}.omoves .no{color:var(--dim)}.omoves button{padding:4px 6px;min-height:40px;border-color:transparent;background:var(--soft);color:var(--ink);opacity:1}.omoves .on{background:var(--sun);color:#151a33}

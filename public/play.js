@@ -34,7 +34,7 @@ export function initPlay(app) {
   const noReport = () => { rep?.stop(); rep = peek = null; };
   function report() {
     if (rep) return rep; const x = g, c = new Chess(g.fen), pos = [{ fen: c.fen() }], rated = {}; g.moves.forEach((m, i) => { c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); pos.push({ fen: c.fen(), uci: m.uci, san: m.san }); if (m.rate) rated[i] = { rate: m.rate, loss: m.loss }; });
-    rep = newReport({ pos, me: g.me, opp: { name: bot().name, elo: ratingOf(g.bot, g.evil) }, res: /^You (win|turned)/.test(g.over) ? 1 : /^Draw/.test(g.over) ? .5 : 0, rated, backs: LIVES - g.lives }, { esc, live: () => live(x), draw: () => { if (live(x) && g.over) drawPanel(); }, show: (i, uci) => { peek = i == null ? null : { fen: pos[i].fen, uci }; draw(); if (peek) scrollTo({ top: 0, behavior: 'smooth' }); } });
+    rep = newReport({ pos, me: g.me, opp: { name: bot().name, elo: ratingOf(g.bot, g.evil) }, res: /^You (win|turned)/.test(g.over) ? 1 : /^Draw/.test(g.over) ? .5 : 0, rated, backs: LIVES - g.lives }, { esc, live: () => live(x), practise: app.playFrom, draw: () => { if (live(x) && g.over) drawPanel(); }, show: (i, uci) => { peek = i == null ? null : { fen: pos[i].fen, uci }; draw(); if (peek) scrollTo({ top: 0, behavior: 'smooth' }); } });
     if (app.reports()) setTimeout(() => live(x) && rep?.run()); return rep;
   }
   let sure = null; // the saved game whose Delete button was tapped once
@@ -99,7 +99,7 @@ export function initPlay(app) {
   }
   function summary() {
     const bad = g.moves.filter(m => /mistake|blunder/.test(m.rate) && !m.saved).length;
-    return `<h3>${esc(g.over)}</h3>${report().html()}<div class="row">${bad ? `<button class="go" data-p="tocards" ${g.saving ? 'disabled' : ''}>${g.saving || `Add ${bad === 1 ? 'the mistake' : `${bad} mistakes`} to training`}</button>` : ''}<button data-p="again">Play ${as(g.bot).name} again</button><button data-p="new" ${bad ? '' : 'class="go"'}>New game</button></div>${g.moves.length > 1 ? coachPick('p', 'review') : ''}${moveList()}`;
+    return `<h3>${esc(g.over)}</h3>${report().html()}<div class="row">${bad ? `<button class="go" data-p="tocards" ${g.saving ? 'disabled' : ''}>${g.saving || `Add ${bad === 1 ? 'the mistake' : `${bad} mistakes`} to training`}</button>` : ''}<button data-p="again">${g.fen ? 'Try this position again' : `Play ${as(g.bot).name} again`}</button>${g.fen && app.analysing() ? '<button data-p="analysis">Back to the analysis</button>' : ''}<button data-p="new" ${bad ? '' : 'class="go"'}>New game</button></div>${g.moves.length > 1 ? coachPick('p', 'review') : ''}${moveList()}`;
   }
   function ended(c) {
     if (c.isCheckmate()) return c.turn() === g.me ? `${bot().name} wins by checkmate.` : 'You win by checkmate!';
@@ -114,7 +114,7 @@ export function initPlay(app) {
   // Moves the game on: finish it, let the bot play, or get ready to rate your next move.
   async function next() {
     const x = g, c = chess(), over = ended(c); g.hint = null; g.err = null; g.advice = null;
-    if (over) { g.over = over; g.stage = 'over'; if (g.fen && /^You win/.test(over)) { g.over = 'You turned it around and won by checkmate!'; if (g.from) app.solved(g.from); } say(/^You (win|turned)/.test(g.over) ? 'lose' : /^Draw/.test(g.over) ? 'draw' : 'win'); store(); return draw(); }
+    if (over) { g.over = over; g.stage = 'over'; if (g.from && /^You win/.test(over)) { g.over = 'You turned it around and won by checkmate!'; app.solved(g.from); } say(/^You (win|turned)/.test(g.over) ? 'lose' : /^Draw/.test(g.over) ? 'draw' : 'win'); store(); return draw(); }
     if (c.turn() === g.me) { g.stage = 'you'; g.before = evalAt(c.fen(), bot().style ? { ms: bot().deep ? 1500 : 800, mpv: 8, tag: 'play' } : { ms: 500, mpv: 3, tag: 'play' });
       if (!g.pre) return draw();
       const m = c.moves({ verbose: true }).find(m => m.from + m.to === g.pre && (!m.promotion || m.promotion === 'q')); g.pre = null;
@@ -158,7 +158,7 @@ export function initPlay(app) {
     reset: () => { if (g.wipe || !g.moves.length) return reset(); g.wipe = true; drawPanel(); },
     start: () => { const id = document.querySelector('[name=bot]:checked')?.value || 'nora'; app.setLast(id); start(id, $('pcol').value); }, new: () => leave(), again: () => reset(), leave: () => { const n = g.moves.length; leave(); if (n) app.toast('Match saved. You can continue it from the Play page.'); },
     resume: b => { const s = app.games()[b.dataset.id]; if (s && valid(s)) { enter({ ...s, id: b.dataset.id, stage: 'idle' }); draw(); show(); } }, del: b => { const id = b.dataset.id; if (sure !== id) sure = id; else { sure = null; app.save(id, null); app.toast('Game deleted.'); } drawSaved(); },
-    why: () => { g.why = true; drawPanel(); }, playon: () => next(), takeback: takeBack, retry: () => next(),
+    analysis: () => { leave(); app.go('add'); }, why: () => { g.why = true; drawPanel(); }, playon: () => next(), takeback: takeBack, retry: () => next(),
     unpre: () => board.onCancel(),
     analyse: b => { app.setCoach(document.querySelector('[name=bot]:checked').value); app.open(b.dataset.id); }, othergame: () => { app.setCoach(document.querySelector('[name=bot]:checked').value); app.go('add'); },
     tab: b => { if (b.dataset.t === 'openings') return app.go('open'); tab = b.dataset.t; const y = scrollY; drawPick(); scrollTo(0, y); if (tab === 'people') app.connect(); },

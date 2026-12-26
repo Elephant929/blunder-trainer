@@ -48,8 +48,10 @@ export function newReport(d, app) {
 <div class="tally">${Object.keys(KINDS).map(k => { const c = count(k), wait = k === 'brilliant' && !brills; return `<button data-r="kind" data-k="${k}" aria-pressed="${kind === k}" ${c ? '' : 'disabled'}><span>${KINDS[k]}</span><span class="bar"><i class="${k === 'brilliant' ? 'shine' : k}" style="width:${c / n * 100}%"></i></span><b>${wait ? '…' : c}</b></button>`; }).join('')}</div>${brills ? '' : `<p class="dim" role="status">Looking for brilliant moves…</p>`}${miss ? `<div class="row"><button data-r="kind" data-k="missed" aria-pressed="${kind === 'missed'}">${miss === 1 ? 'A brilliant move you missed' : `${miss} brilliant moves you missed`}</button></div>` : ''}${kind ? moves() : ''}</div>`;
   }
   // What the move on the board did, for the top of the panel.
-  const note = () => { const s = seen != null && list().find(([i]) => i === seen); return s ? `<div class="advice" role="status"><p><b>${esc(num(s[0]) + s[2])}</b><br>${esc(say(...s))}</p><div class="row"><button data-r="end">Back to the end of the game</button></div></div>` : ''; };
+  const note = () => { const s = seen != null && list().find(([i]) => i === seen); return s ? `<div class="advice" role="status"><p><b>${esc(num(s[0]) + s[2])}</b><br>${esc(say(...s))}</p><div class="row"><button class="go" data-r="here">Practise from here</button><button data-r="end">Back to the end of the game</button></div></div>` : ''; };
   const acts = {
+    // The board shows the position before the move, so that is the first choice. After it is offered too.
+    here: () => { const i = seen, after = { fen: pos[i + 1].fen, san: num(i) + pos[i + 1].san }; app.practise(after.fen, me, { fen: pos[i].fen, san: after.san, first: true }); },
     end: () => { seen = null; app.show(null); app.draw(); }, run, kind: b => { kind = kind === b.dataset.k ? null : b.dataset.k; seen = null; app.show(null); app.draw(); }, move: b => { seen = +b.dataset.i; const f = kind === 'missed' && brills.find(f => f.ply === seen); app.show(seen, f ? f.best[0].uci : pos[seen + 1].uci); app.draw(); } };
   return { html, note, run, click: b => acts[b.dataset.r](b), stop: () => { stage = 'gone'; engine.cancel('rep'); } };
 }
