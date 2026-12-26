@@ -2,9 +2,10 @@
 import { Chess } from './chess.js';
 import { Board } from './board.js';
 import P from './pieces.js';
-import { engine } from './engine.js';
+import { engine, winPct } from './engine.js';
 import { play, side, evalAt, analyse } from './analysis.js';
-import { advise, ouch, judge, RATE } from './coaches.js';
+import { advise, explain, ouch, judge, RATE } from './coaches.js';
+import { loadBook, locate, known } from './openings-book.js';
 import { cat, uncle } from './cats.js';
 import { newReport } from './report.js';
 import { BOTS, LIVES, as, ratingOf, botMove } from './bots.js';
@@ -17,7 +18,7 @@ export function initPlay(app) {
   const board = new Board($('pb'), onMove), chess = () => { const c = new Chess(g.fen); for (const m of g.moves) c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); return c; };
   const bot = () => as(g.bot, g.evil), live = x => g === x;
   // Explanations are kept for the last move only, so a long game stays small.
-  const store = () => { if (g.moves.length || g.lives < LIVES) app.save(g.id, { lives: g.lives, evil: g.evil, fen: g.fen, from: g.from, bot: g.bot, me: g.me, over: g.over, start: g.start, at: Date.now(), moves: g.moves.map((m, i) => i < g.moves.length - 2 ? { uci: m.uci, san: m.san, rate: m.rate, loss: m.loss, saved: m.saved } : m) }); };
+  const store = () => { if (g.moves.length || g.lives < LIVES) app.save(g.id, { lives: g.lives, evil: g.evil, fen: g.fen, from: g.from, open: g.open, helped: g.helped, bot: g.bot, me: g.me, over: g.over, start: g.start, at: Date.now(), moves: g.moves.map((m, i) => i < g.moves.length - 2 ? { uci: m.uci, san: m.san, rate: m.rate, loss: m.loss, saved: m.saved } : m) }); };
   const valid = s => { try { if (!BOTS.some(b => b.id === s.bot) || !/^[wb]$/.test(s.me) || !s.moves.every(m => !m.rate || RATE[m.rate])) return false; const c = new Chess(s.fen); for (const m of s.moves) c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); return true; } catch { return false; } };
   const list = () => Object.entries(app.games()).filter(([, s]) => valid(s)).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
   const face = (b, big) => `<span class="face${b.cat || b.uncle ? ' cat' : ''}${b.evil ? ' evil' : b.coach ? ' coach' : ''}${big ? ' big' : ''}"><img alt="" src="${b.uncle ? uncle(b.uncle, b.evil) : b.cat ? cat(b.cat, b.evil) : P['w' + b.piece]}"></span>`;
@@ -34,7 +35,7 @@ export function initPlay(app) {
   const noReport = () => { rep?.stop(); rep = peek = null; };
   function report() {
     if (rep) return rep; const x = g, c = new Chess(g.fen), pos = [{ fen: c.fen() }], rated = {}; g.moves.forEach((m, i) => { c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); pos.push({ fen: c.fen(), uci: m.uci, san: m.san }); if (m.rate) rated[i] = { rate: m.rate, loss: m.loss }; });
-    rep = newReport({ pos, me: g.me, opp: { name: bot().name, elo: ratingOf(g.bot, g.evil) }, res: /^You (win|turned)/.test(g.over) ? 1 : /^Draw/.test(g.over) ? .5 : 0, rated, backs: LIVES - g.lives }, { esc, live: () => live(x), practise: app.playFrom, draw: () => { if (live(x) && g.over) drawPanel(); }, show: (i, uci) => { peek = i == null ? null : { fen: pos[i].fen, uci }; draw(); if (peek) scrollTo({ top: 0, behavior: 'smooth' }); } });
+    rep = newReport({ pos, me: g.me, opp: { name: bot().name, elo: ratingOf(g.bot, g.evil) }, res: /^You (win|turned)/.test(g.over) ? 1 : /^Draw/.test(g.over) ? .5 : 0, rated, backs: LIVES - g.lives, helped: g.helped }, { esc, live: () => live(x), practise: app.playFrom, draw: () => { if (live(x) && g.over) drawPanel(); }, show: (i, uci) => { peek = i == null ? null : { fen: pos[i].fen, uci }; draw(); if (peek) scrollTo({ top: 0, behavior: 'smooth' }); } });
     if (app.reports()) setTimeout(() => live(x) && rep?.run()); return rep;
   }
   let sure = null; // the saved game whose Delete button was tapped once
@@ -52,10 +53,10 @@ export function initPlay(app) {
   function enter(x) { engine.cancel('play'); noReport(); g = x; x.lives ??= LIVES; app.setCurrent(x.id); scrollTo(0, 0); }
   function start(id, me) { const t = Date.now(); enter({ id: 'p' + t, bot: id, me: me === 'r' ? (Math.random() < .5 ? 'w' : 'b') : me, moves: [], stage: 'you', over: null, start: t }); say('start'); draw(); next(); }
   // Takes over from any position, against any opponent.
-  function startFrom(fen, id, me, from) { const t = Date.now(); enter({ id: 'p' + t, fen, from, bot: id, me, moves: [], stage: 'idle', over: null, start: t }); say('start'); draw(); }
+  function startFrom(fen, id, me, from, open) { const t = Date.now(); enter({ id: 'p' + t, fen, from, open, bot: id, me, moves: [], stage: 'idle', over: null, start: t }); say('start'); draw(); }
   const options = () => ['Bots', 'Coaches'].map(t => `<optgroup label="${t}">${BOTS.filter(b => !b.retired && !!b.coach === (t === 'Coaches')).map(b => `<option value="${b.id}" ${b.id === 'maisey1' ? 'selected' : ''}>${b.name} (${b.level})</option>`).join('')}</optgroup>`).join('');
   // The same opponent and colour again, from the first move, with all three lives back.
-  function reset() { const { id, bot, me, fen, from } = g; engine.cancel('play'); app.save(id, null); if (fen) startFrom(fen, bot, me, from), next(); else start(bot, me); app.toast('Match reset. All your lives are back.'); }
+  function reset() { const { id, bot, me, fen, from, open } = g; engine.cancel('play'); app.save(id, null); if (fen) startFrom(fen, bot, me, from, open), next(); else start(bot, me); app.toast('Match reset. All your lives are back.'); }
   function leave() { engine.cancel('play'); noReport(); hush(); if (g.over) app.save(g.id, null); else store(); g = null; app.setCurrent(null); draw(); scrollTo(0, 0); }
   function drawSaved() {
     const L = list(), when = t => { const d = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`; };
@@ -65,7 +66,7 @@ export function initPlay(app) {
     $('v-play').classList.toggle('pick', !g);
     if (!g) { board.set({ fen: new Chess().fen(), flip: false }); return drawPick(); }
     const c = chess(), last = g.moves.at(-1); if (peek) { board.set({ fen: peek.fen, flip: g.me === 'b', arrows: [[peek.uci, '#0b8a5d']] }); return drawPanel(); }
-    board.set({ fen: c.fen(), flip: g.me === 'b', last: last?.uci, move: g.stage === 'you' && !g.over && c.turn() === g.me, hint: g.hint, pre: !g.over && /rate|bot/.test(g.stage) && c.turn() !== g.me && app.premoves() && g.me, premove: g.pre, arrows: g.stage === 'you' && g.advice ? [[g.advice[0].uci, '#0b8a5d']] : [] });
+    board.set({ fen: c.fen(), flip: g.me === 'b', last: last?.uci, move: g.stage === 'you' && !g.over && c.turn() === g.me, hint: g.hint, pre: !g.over && /rate|bot/.test(g.stage) && c.turn() !== g.me && app.premoves() && g.me, premove: g.pre, arrows: g.stage !== 'you' || g.over ? [] : g.advice ? [[g.advice[0].uci, '#0b8a5d']] : g.recs && app.recs() ? g.recs.map((r, i) => [r.uci, i ? '#3f63c9' : '#0b8a5d']).reverse() : [] });
     drawPanel();
   }
   function analyseList() {
@@ -86,6 +87,7 @@ export function initPlay(app) {
     if (g.over) h = (rep?.note() || '') + h + summary();
     else {
       if (mv && g.stage !== 'rate') h += `<div class="rate ${mv.rate}" role="status"><b>${RATE[mv.rate]}: ${esc(mv.san)}</b>${mv.why && (b.coach || g.why) ? `<p>${b.coach && /mistake|blunder/.test(mv.rate) && ouch(b.style) ? ouch(b.style) + ' ' : ''}${esc(mv.why)}${mv.better ? ` Better was ${esc(mv.better)}.` : ''}${mv.plan ? ' ' + esc(mv.plan) : ''}</p>` : mv.plan ? `<p>${esc(mv.plan)}</p>` : ''}${mv.why && !b.coach && !g.why ? '<button data-p="why">Why?</button>' : ''}</div>`;
+      h += recBox();
       if (g.stage === 'pause') h += `<div class="row"><button class="go" data-p="takeback">Take it back (1 life)</button><button data-p="playon">Play on</button><button data-p="leave">Leave for later</button></div>${mv.reply?.length ? app.lineHtml('p', 'What happens', chess().fen(), mv.reply) : ''}`;
       else h += `${g.stage === 'you' && g.advice ? `<div class="advice">${g.advice.map(a => { const k = BOTS.find(b => b.id === a.by); return `<div>${face(k)}<p><b>${k.name}: ${esc(a.san)}</b><br>${esc(a.text)}</p></div>`; }).join('')}${g.advice.length === 1 ? '<button data-p="others">Ask the other coaches</button>' : ''}</div>` : ''}<div class="row">${b.style && g.stage === 'you' && !g.advice ? '<button class="go" data-p="advice">Ask for advice</button>' : ''}${b.coach && g.stage === 'you' && !g.advice ? `<button data-p="hint" ${g.hint ? 'disabled' : ''}>Hint</button>` : ''}${g.stage === 'you' && !g.evil && canUndo() ? '<button data-p="takeback">Take back (1 life)</button>' : ''}${g.pre ? `<button class="go" data-p="unpre">Cancel premove</button>` : ''}<button data-p="resign">${g.sure ? 'Tap again to resign' : 'Resign'}</button><button data-p="reset">${g.wipe ? 'Tap again to reset' : 'Reset match'}</button><button data-p="leave">Leave for later</button></div>`;
       h += moveList();
@@ -111,14 +113,25 @@ export function initPlay(app) {
     if (!/you|pause/.test(g.stage) || !canUndo()) return; engine.cancel('play'); g.moves.length -= chess().turn() === g.me ? 2 : 1; g.lives--; g.pre = null; g.why = false;
     if (!g.lives) { const was = bot().name; g.evil = true; app.toast(`That was your last life. ${bot().name === was ? `${was} shows no mercy now` : `${was} has turned evil`}!`); } say(g.lives ? 'back' : 'evil'); store(); next();
   }
+  // Games that start from an opening can recommend moves: the engine's best, with what they do and the known opening they lead to.
+  let book = null;
+  async function recommend() {
+    if (!g.open || !app.recs() || g.stage !== 'you') return; const x = g, n = g.moves.length, a = await g.before, bk = await (book ||= loadBook().catch(() => (book = null))); if (!live(x) || g.moves.length !== n || g.stage !== 'you' || !a?.[0]) return;
+    const c = chess(), fen = c.fen(), at = bk && locate(bk, [...g.open.moves, ...g.moves.map(m => m.san)]), k = at ? known(at.node) : [], best = winPct(a[0]), seen = new Set();
+    const l = a.filter(y => y?.pv?.[0] && best - winPct(y) < 5 && !seen.has(y.pv[0]) && seen.add(y.pv[0])).slice(0, 3).map(y => ({ uci: y.pv[0], san: play(fen, y.pv[0]).san }));
+    // A named move the engine likes less is still worth knowing, so one is added and marked as such.
+    const more = l.some(r => k.some(y => y.san === r.san)) ? null : k.find(y => y.name && c.moves().includes(y.san)); if (more) { const m = c.move(more.san); c.undo(); l.push({ uci: m.from + m.to + (m.promotion || ''), san: m.san, side: true }); }
+    g.recs = l.map(r => { const y = k.find(y => y.san === r.san); return { ...r, name: y?.name && y.name !== at.name ? y.name : '', text: explain(fen, r.uci).replace(r.san + ' ', '').replace(/^./, x => x.toUpperCase()) || 'Keeps your position in good shape.' }; }); g.helped = true; draw();
+  }
+  const recBox = () => !g.open || g.stage !== 'you' ? '' : `<div class="recs"><label class="check"><input type="checkbox" data-p="recs" ${app.recs() ? 'checked' : ''}> Recommend moves</label>${!app.recs() ? '' : !g.recs ? '<p class="dim">Looking for the best moves…</p>' : g.recs.map((r, i) => `<p><b class="${i ? '' : 'first'}">${esc(r.san)}</b> ${r.side ? 'A known move here, though the engine likes others more. ' : i ? '' : 'The best move. '}${esc(r.text)}${r.name ? ` <span class="dim">Leads to the ${esc(r.name)}.</span>` : ''}</p>`).join('')}</div>`;
   // Moves the game on: finish it, let the bot play, or get ready to rate your next move.
   async function next() {
-    const x = g, c = chess(), over = ended(c); g.hint = null; g.err = null; g.advice = null;
+    const x = g, c = chess(), over = ended(c); g.hint = null; g.err = null; g.advice = g.recs = null;
     if (over) { g.over = over; g.stage = 'over'; if (g.from && /^You win/.test(over)) { g.over = 'You turned it around and won by checkmate!'; app.solved(g.from); } say(/^You (win|turned)/.test(g.over) ? 'lose' : /^Draw/.test(g.over) ? 'draw' : 'win'); store(); return draw(); }
     if (c.turn() === g.me) { g.stage = 'you'; g.before = evalAt(c.fen(), bot().style ? { ms: bot().deep ? 1500 : 800, mpv: 8, tag: 'play' } : { ms: 500, mpv: 3, tag: 'play' });
-      if (!g.pre) return draw();
+      if (!g.pre) { draw(); return recommend(); }
       const m = c.moves({ verbose: true }).find(m => m.from + m.to === g.pre && (!m.promotion || m.promotion === 'q')); g.pre = null;
-      if (m && app.premoves()) return onMove(m.from + m.to + (m.promotion || '')); app.toast('Your premove was no longer possible.'); return draw(); }
+      if (m && app.premoves()) return onMove(m.from + m.to + (m.promotion || '')); app.toast('Your premove was no longer possible.'); draw(); return recommend(); }
     g.stage = 'bot'; draw(); const [u] = await Promise.all([botMove(bot(), c.fen()), wait(g.moves.length ? 700 : 300)]); if (!live(x) || g.over) return;
     if (!u) { g.err = 'The engine stopped answering.'; return draw(); }
     g.moves.push({ uci: u, san: play(c.fen(), u).san }); g.why = false; const s = g.moves.at(-1).san; if (g.say && g.moves.length - g.said > 5) g.say = null; if (!/#/.test(s)) say(/\+/.test(s) ? 'check' : /x/.test(s) ? 'take' : 'idle', /[+x]/.test(s) ? .55 : chatty(g.bot)); store(); next();
@@ -158,7 +171,7 @@ export function initPlay(app) {
     reset: () => { if (g.wipe || !g.moves.length) return reset(); g.wipe = true; drawPanel(); },
     start: () => { const id = document.querySelector('[name=bot]:checked')?.value || 'nora'; app.setLast(id); start(id, $('pcol').value); }, new: () => leave(), again: () => reset(), leave: () => { const n = g.moves.length; leave(); if (n) app.toast('Match saved. You can continue it from the Play page.'); },
     resume: b => { const s = app.games()[b.dataset.id]; if (s && valid(s)) { enter({ ...s, id: b.dataset.id, stage: 'idle' }); draw(); show(); } }, del: b => { const id = b.dataset.id; if (sure !== id) sure = id; else { sure = null; app.save(id, null); app.toast('Game deleted.'); } drawSaved(); },
-    analysis: () => { leave(); app.go('add'); }, why: () => { g.why = true; drawPanel(); }, playon: () => next(), takeback: takeBack, retry: () => next(),
+    analysis: () => { leave(); app.go('add'); }, recs: b => { app.setRecs(b.checked); draw(); if (b.checked && !g.recs) recommend(); }, why: () => { g.why = true; drawPanel(); }, playon: () => next(), takeback: takeBack, retry: () => next(),
     unpre: () => board.onCancel(),
     analyse: b => { app.setCoach(document.querySelector('[name=bot]:checked').value); app.open(b.dataset.id); }, othergame: () => { app.setCoach(document.querySelector('[name=bot]:checked').value); app.go('add'); },
     tab: b => { if (b.dataset.t === 'openings') return app.go('open'); tab = b.dataset.t; const y = scrollY; drawPick(); scrollTo(0, y); if (tab === 'people') app.connect(); },

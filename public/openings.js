@@ -47,7 +47,7 @@ export function initOpenings(app) {
     if (mode === 'learn') {
       const san = line[s.at]; if (san) { const m = c.move(san); arrows = [[uciOf(m), GREEN]]; c.undo(); } const at = locate(book, line.slice(0, s.at)).name;
       body = `<div class="say">${s.at ? `<p><b>${who(s.at - 1) === 'you' ? 'You' : 'They'} played:</b> ${esc(what(game(line.slice(0, s.at - 1)), line[s.at - 1]))}</p>` : ''}${san ? `<p><b>Next, ${who(s.at)}:</b> ${esc(what(c, san))}</p>` : `<p><b>That is the opening.</b> Now try it yourself.</p>`}${at && s.at && at !== o.name ? `<p class="dim">So far: ${esc(at)}</p>` : ''}</div><div class="row two"><button data-o="prev" ${s.at ? '' : 'disabled'}>Back</button>${san ? '<button class="go" data-o="next">Next move</button>' : '<button class="go" data-o="mode" data-m="bot">Practise it</button>'}</div>
-<div class="advice test"><h3>Test it against a bot</h3><label for="obot3">A full game, starting right after the ${/gambit/i.test(o.name) ? 'gambit' : 'opening'}</label><div class="row"><select id="obot3">${app.bots()}</select><button class="go" data-o="test">Play</button></div></div>
+<div class="advice test"><h3>Test it against a bot</h3><label for="obot3">A full game with recommended moves, starting right after the ${/gambit/i.test(o.name) ? 'gambit' : 'opening'}</label><div class="row"><select id="obot3">${app.bots()}</select><button class="go" data-o="test">Play</button></div></div>
 <h3>All the moves</h3>${steps(line, s.at, 'goto')}${line.length > o.moves.length ? `<p class="dim">${esc(o.name)} is the first ${o.moves.length} move${o.moves.length > 1 ? 's' : ''} by both sides. The rest is what usually comes next.</p>` : ''}${o.setup ? `<p class="dim">${sideName(o.side)}’s moves work in almost any order, against almost anything. The other side’s moves here are only an example.</p>` : ''}<p class="dim" id="odds">${s.odds || ''}</p>`;
       if (!s.odds) odds();
     } else if (mode === 'bot') {
@@ -63,7 +63,7 @@ export function initOpenings(app) {
     for (const e of [$('obot2'), $('obot3')]) { const o = e?.querySelector(`[value="${app.last()}"]`); if (o) o.selected = true; } $('ome2').onchange = e => { s.me = e.target.value; s.odds = ''; setMode(s.mode); }; const x = $('osur'); if (x) x.onchange = e => s.surprise = e.target.checked;
   }
   // The opening's position to start a real game from. Lines that end the game start a little earlier.
-  const ready = () => { const l = s.o.setup ? [...s.line] : s.line.slice(0, s.o.moves.length); while (l.length && game(l).isGameOver()) l.pop(); return game(l).fen(); };
+  const ready = () => { const l = s.o.setup ? [...s.line] : s.line.slice(0, s.o.moves.length); while (l.length && game(l).isGameOver()) l.pop(); return l; };
   const who = i => turn(i) === s.me ? 'you' : 'they';
   // An honest word on how good the opening is for you, from the engine.
   async function odds() {
@@ -112,7 +112,7 @@ export function initOpenings(app) {
     reload: show, sides: () => { side = null; q = ''; kind = 'popular'; drawList(); scrollTo(0, 0); }, side: b => { side = b.dataset.side; shown = 30; drawList(); scrollTo(0, 0); }, swap: () => { side = side === 'w' ? 'b' : 'w'; shown = 30; drawList(); }, kind: b => { kind = b.dataset.k; shown = 30; const y = scrollY; drawList(); scrollTo(0, y); }, more: () => { shown += 60; drawRows(); }, open: b => open(book.names.get(b.dataset.n)), list: () => { drawList(); scrollTo(0, 0); },
     mode: b => setMode(b.dataset.m), next: () => { s.at++; draw(); }, prev: () => { s.at--; draw(); }, goto: b => { s.at = +b.dataset.i; draw(); },
     hints: () => { s.hints = !s.hints; draw(); }, again: () => setMode(s.mode), undo: () => { s.moves.pop(); draw(); look(); }, cut: b => { s.moves.length = +b.dataset.i; draw(); look(); }, pick: b => { s.moves.push(b.dataset.san); s.all = false; draw(); look(); }, allk: () => { s.all = true; draw(); },
-    test: () => app.play(ready(), $('obot3').value, s.me), play: () => app.play(game().fen(), $('obot2').value, s.me), play1: () => app.playFrom(game().fen(), s.me)
+    test: () => { const l = ready(); app.play(game(l).fen(), $('obot3').value, s.me, null, { name: s.o.name, moves: l }); }, play: () => app.play(game().fen(), $('obot2').value, s.me, null, { name: s.o.name, moves: [...s.moves] }), play1: () => app.playFrom(game().fen(), s.me)
   };
   $('op').addEventListener('click', e => { const b = e.target.closest('[data-o]'); if (b) acts[b.dataset.o](b); });
   return { show, stop: () => { engine.cancel(TAG); if (s) { s.run = {}; if (s.mode !== 'learn') setMode2(); } } };

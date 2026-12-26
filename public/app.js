@@ -562,7 +562,7 @@ setInterval(() => { if (tr?.stage === 'idle' && document.visibilityState === 'vi
 
 /* ---------- play ---------- */
 const puz = initFinds({ esc, lineHtml, source, get: id => finds.get(id), save: (id, f) => save('finds', id, f), back: () => location.hash = 'deck', bots: () => game.options(), playFrom, play: takeOver });
-function takeOver(fen, bot, me, from) { if (bot) setPref('bot', bot); game.startFrom(fen, bot, me, from); location.hash = 'play'; if (view === 'play') game.show(); }
+function takeOver(fen, bot, me, from, open) { if (bot) setPref('bot', bot); game.startFrom(fen, bot, me, from, open); location.hash = 'play'; if (view === 'play') game.show(); }
 // from: the position before the last move, {fen, san, first}, to offer that as the start too. first: suggest it.
 function playFrom(fen, me, from) {
   if (new Chess(fen).isGameOver()) { if (from) return playFrom(from.fen, me); return toast('The game is over in this position. Step back a move or two.'); }
@@ -576,7 +576,7 @@ const settings = initSettings({ get: getPref, set: setPref, changed: () => { ref
 const voices = initRecord({ esc, toast, volume: () => settings.talk().volume || .8 });
 // told: the game has just had its report, so the review doesn't repeat it.
 const reviewGame = (pgn, me) => { openGame(head(pgn)); if (!rv) return; rv.told = true; if (rv.me !== me) { rv.me = me; drawHead(); drawEdit(); drawReview(); scan(); } };
-game = initPlay({ reports, playFrom, analysing: () => !!rv?.g, people: () => people.panel(), connect: () => people.connect(), premoves: () => getPref('pre') !== '0', talk: () => settings.talk(), esc, toast, games: () => readKey(key('play')), save: (id, d) => save('play', id, d), clear: () => localStorage.removeItem(key('play')), current: () => readKey(key('playing')).id, setCurrent: id => { try { localStorage.setItem(key('playing'), JSON.stringify({ id })); } catch {} }, player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
+game = initPlay({ recs: () => getPref('recs') !== '0', setRecs: v => setPref('recs', v ? '1' : '0'), reports, playFrom, analysing: () => !!rv?.g, people: () => people.panel(), connect: () => people.connect(), premoves: () => getPref('pre') !== '0', talk: () => settings.talk(), esc, toast, games: () => readKey(key('play')), save: (id, d) => save('play', id, d), clear: () => localStorage.removeItem(key('play')), current: () => readKey(key('playing')).id, setCurrent: id => { try { localStorage.setItem(key('playing'), JSON.stringify({ id })); } catch {} }, player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
   saveCard: (d, g, me) => { const id = cardId(d), old = cards.get(id); save('cards', id, makeCard(withSaved(d), g, me, old?.note || '', old)); },
   solved: id => { const f = finds.get(id); if (f) save('finds', id, { ...f, solved: true }); }, coach: () => getPref('coach') || 'ged', setCoach: v => setPref('coach', v), open: id => { const g = allGames().find(g => g.id === id); g && openGame(g); },
   recent: () => allGames().sort((a, b) => stamp(b).localeCompare(stamp(a))).slice(0, 5).map(g => ({ id: g.id, white: g.white, black: g.black, info: [outcome(g), fmtDate(g.date), g.opening].filter(Boolean).join(', ') })),
