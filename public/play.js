@@ -129,7 +129,13 @@ export function initPlay(app) {
   // Moves the game on: finish it, let the bot play, or get ready to rate your next move.
   async function next() {
     const x = g, c = chess(), over = ended(c); g.hint = null; g.err = null; g.advice = g.recs = null;
-    if (over) { g.over = over; g.stage = 'over'; if (g.from && /^You win/.test(over)) { g.over = 'You turned it around and won by checkmate!'; app.solved(g.from); } say(/^You (win|turned)/.test(g.over) ? 'lose' : /^Draw/.test(g.over) ? 'draw' : 'win'); store(); return draw(); }
+    if (over) { g.over = over; g.stage = 'over'; if (g.from && /^You win/.test(over)) { g.over = 'You turned it around and won by checkmate!'; app.solved(g.from); } const won = /^You (win|turned)/.test(g.over), bye = () => say(won ? 'lose' : /^Draw/.test(g.over) ? 'draw' : 'win'); store();
+      if (!c.isCheckmate()) { bye(); return draw(); }
+      hush(); g.say = null; draw(); await wait(450); if (!live(x)) return;
+      const b = bot(), flawless = won && g.moves.length > 15 && g.lives === LIVES && !g.moves.some(m => /mistake|blunder/.test(m.rate));
+      await app.ko(won ? { kind: 'win', face: face(b, 1), title: flawless ? 'Flawless victory!' : 'You win!', sub: flawless ? `Not one mistake against ${b.name}.` : `${b.name} is knocked out.`, flawless } : { kind: 'lose', face: face(b, 1), title: 'You lose!', sub: `${b.name} wins by knockout.` });
+      if (live(x) && g.over) { bye(); draw(); } return;
+    }
     if (c.turn() === g.me) { g.stage = 'you'; g.before = evalAt(c.fen(), bot().style ? { ms: 1500, mpv: 8, tag: 'play' } : { ms: 500, mpv: 3, tag: 'play' });
       if (!g.pre) { draw(); return recommend(); }
       const m = c.moves({ verbose: true }).find(m => m.from + m.to === g.pre && (!m.promotion || m.promotion === 'q')); g.pre = null;

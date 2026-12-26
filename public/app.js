@@ -8,9 +8,10 @@ import { tellStory } from './story.js';
 import { initOpenings } from './openings.js';
 import { findPuzzles } from './tactics.js';
 import { advise, judge, RATE } from './coaches.js';
-import { BOTS } from './bots.js';
+import { BOTS, as } from './bots.js';
 import { initSettings } from './settings.js';
 import { initWatch } from './watch.js';
+import { ko } from './ko.js';
 import { newReport } from './report.js';
 import { initRecord } from './record.js';
 import { initPeople, liveNow } from './lichess.js';
@@ -576,24 +577,26 @@ let game = null;
 const setPref = (k, v) => { try { localStorage.setItem('bt-set:' + k, v); } catch {} }, getPref = k => { try { return localStorage.getItem('bt-set:' + k); } catch { return null; } };
 let people = null, watch = null; const reports = () => settings.reports();
 $('rreport').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) rv?.rep?.click(b); });
-const settings = initSettings({ get: getPref, set: setPref, changed: () => { refresh(); game.redraw(); people.redraw(); watch.redraw(); } });
+// The K.O. finish, if it is switched on for this result.
+const showKo = o => settings.ko(o.kind) ? ko({ ...o, volume: settings.talk().volume }) : Promise.resolve();
+const settings = initSettings({ demo: k => { const b = as('ginger1', k === 'lose'); ko({ kind: k, face: game.face(b, 1), title: k === 'win' ? 'You win!' : 'You lose!', sub: k === 'win' ? `${b.name} is knocked out.` : `${b.name} wins by knockout.`, volume: settings.talk().volume }); }, get: getPref, set: setPref, changed: () => { refresh(); game.redraw(); people.redraw(); watch.redraw(); } });
 const voices = initRecord({ esc, toast, volume: () => settings.talk().volume || .8 });
 // Opening a game from a coach's button picks that coach, unless the game already has one.
 const chosen = () => { const id = rv?.g?.id, want = getPref('coach') || 'ged', has = id && coachOf(id); if (!id) return; if (has && has !== want) toast(`${coaches.find(b => b.id === has)?.name} is already the coach for this game.`); keepCoach(id, want); drawCoach(); };
 // told: the game has just had its report, so the review doesn't repeat it.
 const reviewGame = (pgn, me) => { openGame(head(pgn)); if (!rv) return; rv.told = true; chosen(); if (rv.me !== me) { rv.me = me; drawHead(); drawEdit(); drawReview(); scan(); } };
-game = initPlay({ recs: () => getPref('recs') !== '0', setRecs: v => setPref('recs', v ? '1' : '0'), reports, playFrom, analysing: () => !!rv?.g, people: () => people.panel(), connect: () => people.connect(), premoves: () => getPref('pre') !== '0', talk: () => settings.talk(), esc, toast, games: () => readKey(key('play')), save: (id, d) => save('play', id, d), clear: () => localStorage.removeItem(key('play')), current: () => readKey(key('playing')).id, setCurrent: id => { try { localStorage.setItem(key('playing'), JSON.stringify({ id })); } catch {} }, player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
+game = initPlay({ ko: showKo, recs: () => getPref('recs') !== '0', setRecs: v => setPref('recs', v ? '1' : '0'), reports, playFrom, analysing: () => !!rv?.g, people: () => people.panel(), connect: () => people.connect(), premoves: () => getPref('pre') !== '0', talk: () => settings.talk(), esc, toast, games: () => readKey(key('play')), save: (id, d) => save('play', id, d), clear: () => localStorage.removeItem(key('play')), current: () => readKey(key('playing')).id, setCurrent: id => { try { localStorage.setItem(key('playing'), JSON.stringify({ id })); } catch {} }, player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
   saveCard: (d, g, me) => { const id = cardId(d), old = cards.get(id); save('cards', id, makeCard(withSaved(d), g, me, old?.note || '', old)); },
   solved: id => { const f = finds.get(id); if (f) save('finds', id, { ...f, solved: true }); }, coach: () => getPref('coach') || 'ged', setCoach: v => setPref('coach', v), open: id => { const g = allGames().find(g => g.id === id); if (g) { openGame(g); chosen(); } },
   recent: () => allGames().sort((a, b) => stamp(b).localeCompare(stamp(a))).slice(0, 5).map(g => ({ id: g.id, white: g.white, black: g.black, info: [outcome(g), fmtDate(g.date), g.opening].filter(Boolean).join(', ') })),
   review: reviewGame });
 
 /* ---------- real people ---------- */
-people = initPeople({ reports, playFrom, esc, toast, premoves: () => getPref('pre') !== '0', panel: () => game.panel(), coaches: act => game.coachPick('l', act), setCoach: v => setPref('coach', v), review: reviewGame,
+people = initPeople({ ko: showKo, reports, playFrom, esc, toast, premoves: () => getPref('pre') !== '0', panel: () => game.panel(), coaches: act => game.coachPick('l', act), setCoach: v => setPref('coach', v), review: reviewGame,
   show: () => { if (location.hash === '#live') route(); else location.hash = 'live'; scrollTo(0, 0); }, leave: () => { location.hash = 'play'; game.people(); }, refreshGames: () => { location.hash = 'add'; refreshGames(); },
   // Everything that uses the engine stops when a game against a person begins.
   quiet: () => { stopScan(); if (rv) closeReview(); game.park(); if ($('dlg').open) $('dlg').close(); engine.stopAll(); } });
-watch = initWatch({ esc, face: (b, big) => game.face(b, big), options: () => game.options(), coachPick: (a, b) => game.coachPick(a, b), setCoach: v => setPref('coach', v), review: reviewGame, playFrom, talk: () => settings.talk(), blocked: () => people.playing() || liveNow(), back: () => location.hash = 'play', get: getPref, set: setPref });
+watch = initWatch({ ko: showKo, esc, face: (b, big) => game.face(b, big), options: () => game.options(), coachPick: (a, b) => game.coachPick(a, b), setCoach: v => setPref('coach', v), review: reviewGame, playFrom, talk: () => settings.talk(), blocked: () => people.playing() || liveNow(), back: () => location.hash = 'play', get: getPref, set: setPref });
 const openings = initOpenings({ last: () => getPref('bot'), esc, toast, bots: () => game.options(), play: takeOver, playFrom, blocked: () => people.playing() || liveNow() });
 engine.blocked = () => people.playing() || liveNow();
 

@@ -106,11 +106,12 @@ export function initPeople(app) {
     else if (l.type === 'opponentGone') { G.gone = l.gone ? Date.now() + (l.claimWinInSeconds || 0) * 1000 : null; draw(); if (l.gone) { const g = G; setTimeout(() => G === g && draw(), (l.claimWinInSeconds || 0) * 1000 + 200); } }
   }
   function state(s) {
-    const g = G, l = s.moves ? s.moves.split(' ') : [], grew = l.length > g.moves.length; if (l.length !== g.moves.length || l.length !== g.at) if (g.pending && l.length !== g.at) g.pending = null; if (l.length !== g.moves.length) g.sure = false;
+    const g = G, was = g.st?.status, l = s.moves ? s.moves.split(' ') : [], grew = l.length > g.moves.length; if (l.length !== g.moves.length || l.length !== g.at) if (g.pending && l.length !== g.at) g.pending = null; if (l.length !== g.moves.length) g.sure = false;
     g.moves = l; g.st = s; g.clock = g.timed ? { w: s.wtime, b: s.btime, at: performance.now() } : null;
     if (!['created', 'started'].includes(s.status)) {
       const won = s.winner && s.winner[0] === g.my, why = { mate: 'Checkmate.', resign: won ? 'Your opponent resigned.' : 'You resigned.', outoftime: 'Time ran out.', timeout: 'A player left.', stalemate: 'Stalemate.', aborted: 'The game was called off.', noStart: 'The game never started.', cheat: 'Lichess stopped the game.' }[s.status] || '';
-      g.over = /aborted|noStart/.test(s.status) ? why : `${why} ${s.winner ? won ? 'You win!' : 'You lost this one.' : 'It is a draw.'}`.trim(); g.result = s.winner ? s.winner === 'white' ? '1-0' : '0-1' : /aborted|noStart/.test(s.status) ? '*' : '1/2-1/2'; g.pre = null; free(); g.ctl?.abort(); app.panel(); return draw();
+      g.over = /aborted|noStart/.test(s.status) ? why : `${why} ${s.winner ? won ? 'You win!' : 'You lost this one.' : 'It is a draw.'}`.trim(); g.result = s.winner ? s.winner === 'white' ? '1-0' : '0-1' : /aborted|noStart/.test(s.status) ? '*' : '1/2-1/2'; g.pre = null; free(); g.ctl?.abort(); app.panel(); draw();
+      if (was === 'started' && s.winner && (won || s.status !== 'resign')) app.ko({ kind: won ? 'win' : 'lose', title: won ? 'You win!' : 'You lose!', sub: why }); return;
     }
     if (g.pre && grew) { const c = chess(); if (c.turn() === g.my) { const m = c.moves({ verbose: true }).find(m => m.from + m.to === g.pre && (!m.promotion || m.promotion === 'q')); g.pre = null; if (m) return send(m.from + m.to + (m.promotion || '')); app.toast('Your premove was no longer possible.'); } }
     draw();

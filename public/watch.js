@@ -33,7 +33,8 @@ export function initWatch(app) {
     const v = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); x.moves.push(v.san); if (x.says.text && x.moves.length - x.said > 5) x.says = {};
     if (c.isGameOver()) {
       x.on = false; const mate = c.isCheckmate(); x.result = mate ? s === 'w' ? '1-0' : '0-1' : '1/2-1/2';
-      x.over = mate ? `${name(s)} wins by checkmate!` : c.isStalemate() ? 'Draw by stalemate.' : c.isThreefoldRepetition() ? 'Draw: the same position came up three times.' : c.isInsufficientMaterial() ? 'Draw: neither side can give mate.' : 'Draw: 50 moves without a capture or pawn move.'; say(s, mate ? 'win' : 'draw', 1);
+      x.over = mate ? `${name(s)} wins by checkmate!` : c.isStalemate() ? 'Draw by stalemate.' : c.isThreefoldRepetition() ? 'Draw: the same position came up three times.' : c.isInsufficientMaterial() ? 'Draw: neither side can give mate.' : 'Draw: 50 moves without a capture or pawn move.'; if (mate) { hush(); x.says = {}; draw(); await wait(450); if (m !== x || x.run !== r) return false; await app.ko({ kind: 'watch', face: app.face(bot(s), 1), title: `${name(s)} wins!`, sub: `${name(s === 'w' ? 'b' : 'w')} is knocked out.` }); if (m !== x || x.run !== r) return false; }
+      say(s, mate ? 'win' : 'draw', 1);
     } else say(s, /\+/.test(v.san) ? 'check' : v.captured ? 'take' : 'idle', v.captured || /\+/.test(v.san) ? .6 : chatty(pick[s]) + .1);
     draw(); return true;
   }

@@ -2,9 +2,9 @@
 import { SETS, TINTS, BOARDS, boardColours, setBoard, setPieces } from './look.js';
 import { setSound, moveSound } from './sound.js';
 const $ = id => document.getElementById(id), sw = (l, d) => `conic-gradient(${d} 25%,${l} 0 50%,${d} 0 75%,${l} 0)`;
-const TICKS = [['names', 'Show square names'], ['dots', 'Show where a piece can go'], ['last', 'Highlight the last move'], ['letters', 'Show letters on the cat pieces'], ['voice', 'Bots and coaches speak out loud'], ['text', 'Show what they say as text'], ['rep', 'Show a game report after every game'], ['pre', 'Premoves: choose your next move while you wait']];
+const TICKS = [['names', 'Show square names'], ['dots', 'Show where a piece can go'], ['last', 'Highlight the last move'], ['letters', 'Show letters on the cat pieces'], ['voice', 'Bots and coaches speak out loud'], ['text', 'Show what they say as text'], ['rep', 'Show a game report after every game'], ['kowin', 'K.O. finish when you win or watch a match'], ['kolose', 'K.O. finish when you lose'], ['pre', 'Premoves: choose your next move while you wait']];
 const TEXT = { 100: 'Normal', 115: 'Large', 130: 'Extra large' }, FONTS = { plain: ['Normal', 'Rubik'], round: ['Playful', '"Comic Sans MS", "Comic Neue", "Chalkboard SE", casual, cursive'], book: ['Book', 'Georgia, "Noto Serif", serif'], type: ['Typewriter', '"Courier New", "Droid Sans Mono", monospace'] };
-const DEF = { tsize: '100', font: 'plain', voice: '1', text: '1', board: 'blue', pieces: 'classic', catw: 'cream', catb: 'charcoal', names: '1', dots: '1', last: '1', letters: '0', pre: '1', rep: '1', size: '100', vol: '80' };
+const DEF = { tsize: '100', font: 'plain', voice: '1', text: '1', board: 'blue', pieces: 'classic', catw: 'cream', catb: 'charcoal', names: '1', dots: '1', last: '1', letters: '0', pre: '1', rep: '1', kowin: '1', kolose: '1', size: '100', vol: '80' };
 
 // app: {get, set, changed}
 export function initSettings(app) {
@@ -22,7 +22,7 @@ export function initSettings(app) {
 <fieldset><legend>Pieces</legend>${Object.entries(SETS).map(([k, [t, art]]) => `<label class="set"><input type="radio" name="pset" value="${k}" ${k === now ? 'checked' : ''}><span>${t}</span><span class="row6">${[...'wb'].map(s => [...'pnbrqk'].map((x, i) => `<img alt="" src="${art(s + x, i)}">`).join('')).join('')}</span></label>`).join('')}<div id="tints" ${now === 'cats' ? '' : 'hidden'}>${[['w', 'White’s cats'], ['b', 'Black’s cats']].map(([s, t]) => `<p>${t}</p><div class="boards">${Object.entries(TINTS[s]).map(([k, [n, f, m]]) => `<label><input type="radio" name="cat${s}" value="${k}" ${k === get('cat' + s) ? 'checked' : ''}><i style="background:linear-gradient(135deg,${f} 65%,${m} 0)"></i>${n}</label>`).join('')}</div>`).join('')}</div></fieldset>
 <fieldset><legend>Text</legend><div class="pair"><label>Size<select id="stsize">${Object.entries(TEXT).map(([k, t]) => `<option value="${k}" ${k === get('tsize') ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label>Style<select id="sfont">${Object.entries(FONTS).map(([k, [t]]) => `<option value="${k}" ${k === get('font') ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div></fieldset>
 <label class="range">Piece size<input type="range" id="ssize" min="80" max="115" step="5" value="${within('size', 80, 115)}"></label><label class="range">Sound volume<input type="range" id="svol" min="0" max="100" step="5" value="${within('vol', 0, 100)}"></label>
-${TICKS.map(([k, t]) => `<label class="check"><input type="checkbox" data-set="${k}" ${on(k) ? 'checked' : ''}> ${t}</label>`).join('')}<h3 class="vwhen">Voices</h3><p>Give the bots and coaches your own voice.</p><div class="row"><button data-a="voices">Record voices</button></div><p class="dim">To cancel a premove, tap Cancel premove or an empty square.</p><div class="row"><button class="go" data-a="closedlg">Done</button><button id="sreset">Reset settings</button></div>`;
+${TICKS.map(([k, t]) => `<label class="check"><input type="checkbox" data-set="${k}" ${on(k) ? 'checked' : ''}> ${t}</label>`).join('')}<h3 class="vwhen">K.O. finish</h3><div class="row"><button data-ko="win">Show me a win</button><button data-ko="lose">Show me a loss</button></div><h3 class="vwhen">Voices</h3><p>Give the bots and coaches your own voice.</p><div class="row"><button data-a="voices">Record voices</button></div><p class="dim">To cancel a premove, tap Cancel premove or an empty square.</p><div class="row"><button class="go" data-a="closedlg">Done</button><button id="sreset">Reset settings</button></div>`;
     if (!d.open) d.showModal(); d.scrollTop = 0; d.onclick = e => { if (e.target === d && $('sreset')) { const b = d.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) d.close(); } };
     const mine = () => { const v = [$('olt').value, $('odk').value]; $('ownsw').style.background = sw(...v); return v.join(); }; mine();
     d.querySelectorAll('[name=bset]').forEach(x => x.onchange = () => { $('ownrow').hidden = x.value !== 'own'; put('board', x.value === 'own' ? mine() : x.value); });
@@ -32,7 +32,8 @@ ${TICKS.map(([k, t]) => `<label class="check"><input type="checkbox" data-set="$
     $('stsize').onchange = e => put('tsize', e.target.value); $('sfont').onchange = e => put('font', e.target.value);
     $('ssize').oninput = e => put('size', e.target.value); $('svol').oninput = e => put('vol', e.target.value); $('svol').onchange = () => moveSound('wp');
     d.querySelectorAll('[data-set]').forEach(x => x.onchange = () => { put(x.dataset.set, x.checked ? '1' : '0'); app.changed(); });
+    d.querySelectorAll('[data-ko]').forEach(x => x.onclick = () => app.demo(x.dataset.ko));
     $('sreset').onclick = () => { for (const k in DEF) app.set(k, DEF[k]); use(); app.changed(); open(); };
   }
-  return { open, use, reports: () => on('rep'), talk: () => ({ voice: on('voice'), text: on('text'), volume: within('vol', 0, 100) / 100 }) };
+  return { open, use, reports: () => on('rep'), ko: k => on(k === 'lose' ? 'kolose' : 'kowin'), talk: () => ({ voice: on('voice'), text: on('text'), volume: within('vol', 0, 100) / 100 }) };
 }
