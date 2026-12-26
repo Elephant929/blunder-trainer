@@ -530,7 +530,7 @@ const acts = {
   puzzles: () => { if (view === 'train' && tr?.stage === 'idle') mode = 'danger'; scEnd = null; location.hash = 'deck'; }, signdeck: signin, playcard: b => { flushNote(); const L = deckList().map(([id]) => id), i = L.indexOf(b.dataset.id); queue = L.slice(i + 1); location.hash = 'train'; nextCard(b.dataset.id); scrollTo(0, 0); },
   brill: b => { const f = brillAt(+b.dataset.i); if (f) openBrill(f); }, shutbrill: () => step(rv.ply),
   settings: () => { voices.shut(); settings.open(); }, voices: () => voices.open(),
-  playon: () => { const d = $('dlg'), f = d.dataset.fen, b = $('obot').value, m = $('ome').value; const s = $('ostart'); d.close(); setPref('bot', b); takeOver(s?.value === 'before' ? d.dataset.before : f, b, m); }, fromhere: () => {
+  playon: () => { const d = $('dlg'), f = d.dataset.fen, b = $('obot').value, m = $('ome').value; const s = $('ostart'); d.close(); takeOver(s?.value === 'before' ? d.dataset.before : f, b, m); }, fromhere: () => {
     const { d, pos, ply, me, found } = rv, p = pos[ply]; if (d || !p.san) return playFrom((d || p).fen, me);
     playFrom(p.fen, me, { fen: pos[ply - 1].fen, san: num(pos[ply - 1].fen, p.san), first: found.some(f => f.ply === ply - 1) });
   }, coach: b => { setPref('coach', b.dataset.c); drawCoach(); },
@@ -562,7 +562,7 @@ setInterval(() => { if (tr?.stage === 'idle' && document.visibilityState === 'vi
 
 /* ---------- play ---------- */
 const puz = initFinds({ esc, lineHtml, source, get: id => finds.get(id), save: (id, f) => save('finds', id, f), back: () => location.hash = 'deck', bots: () => game.options(), playFrom, play: takeOver });
-function takeOver(fen, bot, me, from) { game.startFrom(fen, bot, me, from); location.hash = 'play'; if (view === 'play') game.show(); }
+function takeOver(fen, bot, me, from) { if (bot) setPref('bot', bot); game.startFrom(fen, bot, me, from); location.hash = 'play'; if (view === 'play') game.show(); }
 // from: the position before the last move, {fen, san, first}, to offer that as the start too. first: suggest it.
 function playFrom(fen, me, from) {
   if (new Chess(fen).isGameOver()) { if (from) return playFrom(from.fen, me); return toast('The game is over in this position. Step back a move or two.'); }
@@ -587,7 +587,7 @@ people = initPeople({ reports, playFrom, esc, toast, premoves: () => getPref('pr
   show: () => { if (location.hash === '#live') route(); else location.hash = 'live'; scrollTo(0, 0); }, leave: () => { location.hash = 'play'; game.people(); }, refreshGames: () => { location.hash = 'add'; refreshGames(); },
   // Everything that uses the engine stops when a game against a person begins.
   quiet: () => { stopScan(); if (rv) closeReview(); game.park(); if ($('dlg').open) $('dlg').close(); engine.stopAll(); } });
-const openings = initOpenings({ esc, toast, bots: () => game.options(), play: takeOver, playFrom, blocked: () => people.playing() || liveNow() });
+const openings = initOpenings({ last: () => getPref('bot'), esc, toast, bots: () => game.options(), play: takeOver, playFrom, blocked: () => people.playing() || liveNow() });
 engine.blocked = () => people.playing() || liveNow();
 
 /* ---------- start ---------- */
