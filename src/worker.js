@@ -1,7 +1,7 @@
 // Online decks. The site itself is static; only /api/* reaches this code.
 import { DurableObject } from 'cloudflare:workers';
 
-const KINDS = ['cards', 'games', 'done', 'play'], MAX_ITEM = 32000, MAX_ITEMS = 8000, MAX_CHANGES = 200, TRIES = 8, LOCK = 15 * 60e3;
+const KINDS = ['cards', 'games', 'done', 'play', 'finds'], MAX_ITEM = 32000, MAX_ITEMS = 8000, MAX_CHANGES = 200, TRIES = 8, LOCK = 15 * 60e3;
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const sha = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));

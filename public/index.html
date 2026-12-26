@@ -17,6 +17,8 @@
 
 <section id="v-play" class="play" hidden><div class="field"><div class="board" id="pb"></div></div><div class="panel" id="pp"></div></section>
 
+<section id="v-find" class="play" hidden><div class="field"><div class="board" id="fb"></div></div><div class="panel" id="fp"></div></section>
+
 <section id="v-add" hidden>
  <div id="import"><div class="wrap">
   <form id="uform"><h2>Your Chess.com games</h2><label for="user">Chess.com username</label><div class="row"><input id="user" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40"><button class="go">Get my games</button></div><p id="ustat" role="status"></p></form>
@@ -35,7 +37,7 @@
  <div class="panel"><div id="rhead"></div><div id="redit"></div><div id="rlist"></div></div></div>
 </section>
 
-<section id="v-deck" hidden><div class="wrap"><h2>Your puzzles</h2><p>Tap any puzzle to play it, whenever you like.</p><div class="row"><button class="go" id="playall" data-a="playall" hidden></button></div><div class="row"><input id="q" type="search" placeholder="Search notes, opponents, moves" aria-label="Search your puzzles"><select id="flt" aria-label="Filter"><option value="all">All puzzles</option><option value="new">Not tried yet</option><option value="due">Due now</option><option value="hard">Ones I keep missing</option><option value="note">With notes</option></select></div><div id="cards"></div><div class="how one"><div id="syncinfo"></div><div><h3>Backup file</h3><p>A copy of your puzzles to keep or to load into another deck.</p><div class="row"><button data-a="backup">Save a backup</button><button data-a="restore">Load a backup</button><input type="file" id="bfile" hidden aria-label="Backup file"></div></div></div></div></section>
+<section id="v-deck" hidden><div class="wrap"><h2>Puzzles from your games</h2><div class="modes three" id="pmodes"></div><p id="pabout"></p><div class="row" id="pfind"><select id="fn" aria-label="How many games to look through"><option value="3">Newest 3 games</option><option value="5">Newest 5 games</option><option value="10">Newest 10 games</option></select><button data-a="findgo" id="findgo">Look for puzzles</button></div><div class="row"><button class="go" id="playall" data-a="playall" hidden></button></div><div class="row" id="pfilter"><input id="q" type="search" placeholder="Search notes, opponents, moves" aria-label="Search your puzzles"><select id="flt" aria-label="Filter"><option value="all">All puzzles</option><option value="new">Not tried yet</option><option value="due">Due now</option><option value="hard">Ones I keep missing</option><option value="note">With notes</option></select></div><div id="cards"></div><div class="how one"><div id="syncinfo"></div><div><h3>Backup file</h3><p>A copy of your Avoid the danger puzzles, to keep or to load into another deck.</p><div class="row"><button data-a="backup">Save a backup</button><button data-a="restore">Load a backup</button><input type="file" id="bfile" hidden aria-label="Backup file"></div></div></div></div></section>
 </main>
 <footer>Free and open source (<a href="https://github.com/Elephant929/blunder-trainer">code</a>, GPLv3). Analysis by <a href="https://github.com/nmrugg/stockfish.js">Stockfish 18</a>, running on your device. Pieces by Colin M.L. Burnett. Not affiliated with Chess.com.</footer>
 <dialog id="dlg" aria-label="Puzzle"></dialog>
