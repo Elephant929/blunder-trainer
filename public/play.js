@@ -4,8 +4,8 @@ import { Board } from './board.js';
 import P from './pieces.js';
 import { engine, winPct } from './engine.js';
 import { play, side, evalAt, analyse } from './analysis.js';
-import { advise, ouch } from './coaches.js';
-import { cat } from './cats.js';
+import { advise, ouch, explain } from './coaches.js';
+import { cat, uncle } from './cats.js';
 import { BOTS, botMove } from './bots.js';
 const RATE = { best: 'Best move', good: 'Good move', slip: 'Small slip', mistake: 'Mistake', blunder: 'Blunder' }, NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
 const $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -19,7 +19,7 @@ export function initPlay(app) {
   const store = () => { if (g.moves.length) app.save(g.id, { bot: g.bot, me: g.me, over: g.over, start: g.start, at: Date.now(), moves: g.moves.map((m, i) => i < g.moves.length - 2 ? { uci: m.uci, san: m.san, rate: m.rate, saved: m.saved } : m) }); };
   const valid = s => { try { if (!BOTS.some(b => b.id === s.bot) || !/^[wb]$/.test(s.me) || !s.moves.every(m => !m.rate || RATE[m.rate])) return false; const c = new Chess(); for (const m of s.moves) c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] }); return true; } catch { return false; } };
   const list = () => Object.entries(app.games()).filter(([, s]) => valid(s)).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
-  const face = (b, big) => `<span class="face${b.cat ? ' cat' : ''}${b.evil ? ' evil' : b.coach ? ' coach' : ''}${big ? ' big' : ''}"><img alt="" src="${b.cat ? cat(b.cat, b.evil) : P['w' + b.piece]}"></span>`;
+  const face = (b, big) => `<span class="face${b.cat || b.uncle ? ' cat' : ''}${b.evil ? ' evil' : b.coach ? ' coach' : ''}${big ? ' big' : ''}"><img alt="" src="${b.uncle ? uncle(b.uncle) : b.cat ? cat(b.cat, b.evil) : P['w' + b.piece]}"></span>`;
 
   let sure = null; // the saved game whose Delete button was tapped once
   function load() {
@@ -52,7 +52,7 @@ export function initPlay(app) {
     const last = BOTS.find(b => b.id === app.last() && !b.retired); tab ||= last?.coach ? 'coaches' : 'bots';
     const L = BOTS.filter(b => !b.retired && !!b.coach === (tab === 'coaches')), on = (L.find(b => b === last) || L.find(b => b.id === 'nora') || L[0]).id;
     const card = b => `<label class="bot"><input type="radio" name="bot" value="${b.id}" ${b.id === on ? 'checked' : ''}>${face(b)}<span><b>${b.name}</b><small>${b.level}</small><small>${b.about}</small></span></label>`, pick = (t, label, small) => `<button data-p="tab" data-t="${t}" aria-pressed="${tab === t}">${label}<small>${small}</small></button>`;
-    $('pp').innerHTML = `<h2>Play a game</h2><div id="psaved"></div><div class="modes">${pick('bots', 'Play against bots', 'From beginner to club player')}${pick('coaches', 'Play against coaches', 'Strong, with advice as you play')}</div><p>${tab === 'bots' ? 'Each move you make is rated straight away.' : 'Each move is rated. After a mistake, your coach explains it and lets you take it back. Ask for advice on any move.'}</p>${L.map(card).join('')}<div class="row startbar"><select id="pcol" aria-label="Your colour"><option value="w">I play White</option><option value="b">I play Black</option><option value="r">Random colour</option></select><button class="go" data-p="start">Start game</button></div>`; drawSaved();
+    $('pp').innerHTML = `<h2>Play a game</h2><div id="psaved"></div><div class="modes">${pick('bots', 'Play against bots', 'From easy to strong')}${pick('coaches', 'Play against coaches', 'Strong, with advice as you play')}</div><p>${tab === 'bots' ? 'Each move you make is rated straight away.' : 'Each move is rated. After a mistake, your coach explains it and lets you take it back. Ask for advice on any move.'}</p>${L.map(card).join('')}<div class="row startbar"><select id="pcol" aria-label="Your colour"><option value="w">I play White</option><option value="b">I play Black</option><option value="r">Random colour</option></select><button class="go" data-p="start">Start game</button></div>`; drawSaved();
   }
   function drawPanel() {
     const b = bot(), mv = [...g.moves].reverse().find(m => m.rate), think = g.stage === 'bot' ? 'is thinking…' : g.stage === 'rate' ? 'Rating your move…' : g.stage === 'pause' ? '' : g.over ? '' : 'Your move.';
@@ -60,7 +60,7 @@ export function initPlay(app) {
     if (g.err) h += `<p class="bad">${g.err}</p><div class="row"><button class="go" data-p="retry">Try again</button></div>`;
     if (g.over) h += summary();
     else {
-      if (mv && g.stage !== 'rate') h += `<div class="rate ${mv.rate}" role="status"><b>${RATE[mv.rate]}: ${esc(mv.san)}</b>${mv.why && (b.coach || g.why) ? `<p>${b.coach && /mistake|blunder/.test(mv.rate) && ouch(b.style) ? ouch(b.style) + ' ' : ''}${esc(mv.why)}${mv.better ? ` Better was ${esc(mv.better)}.` : ''}</p>` : ''}${mv.why && !b.coach && !g.why ? '<button data-p="why">Why?</button>' : ''}</div>`;
+      if (mv && g.stage !== 'rate') h += `<div class="rate ${mv.rate}" role="status"><b>${RATE[mv.rate]}: ${esc(mv.san)}</b>${mv.why && (b.coach || g.why) ? `<p>${b.coach && /mistake|blunder/.test(mv.rate) && ouch(b.style) ? ouch(b.style) + ' ' : ''}${esc(mv.why)}${mv.better ? ` Better was ${esc(mv.better)}.` : ''}${mv.plan ? ' ' + esc(mv.plan) : ''}</p>` : mv.plan ? `<p>${esc(mv.plan)}</p>` : ''}${mv.why && !b.coach && !g.why ? '<button data-p="why">Why?</button>' : ''}</div>`;
       if (g.stage === 'pause') h += `<div class="row"><button class="go" data-p="takeback">Take it back</button><button data-p="playon">Play on</button><button data-p="leave">Save and leave</button></div>${mv.reply?.length ? app.lineHtml('p', 'What happens', chess().fen(), mv.reply) : ''}`;
       else h += `${g.stage === 'you' && g.advice ? `<div class="advice">${g.advice.map(a => { const k = BOTS.find(b => b.id === a.by); return `<div>${face(k)}<p><b>${k.name}: ${esc(a.san)}</b><br>${esc(a.text)}</p></div>`; }).join('')}${g.advice.length === 1 ? '<button data-p="others">Ask the other coaches</button>' : ''}</div>` : ''}<div class="row">${b.style && g.stage === 'you' && !g.advice ? '<button class="go" data-p="advice">Ask for advice</button>' : ''}${b.coach && g.stage === 'you' && !g.advice ? `<button data-p="hint" ${g.hint ? 'disabled' : ''}>Hint</button>` : ''}<button data-p="resign">${g.sure ? 'Tap again to resign' : 'Resign'}</button><button data-p="leave">Save and leave</button></div>`;
       h += moveList();
@@ -82,7 +82,7 @@ export function initPlay(app) {
   async function next() {
     const x = g, c = chess(), over = ended(c); g.hint = null; g.err = null; g.advice = null;
     if (over) { g.over = over; g.stage = 'over'; store(); return draw(); }
-    if (c.turn() === g.me) { g.stage = 'you'; g.before = evalAt(c.fen(), bot().style ? { ms: 800, mpv: 8, tag: 'play' } : { ms: 500, mpv: 3, tag: 'play' }); return draw(); }
+    if (c.turn() === g.me) { g.stage = 'you'; g.before = evalAt(c.fen(), bot().style ? { ms: bot().deep ? 1500 : 800, mpv: 8, tag: 'play' } : { ms: 500, mpv: 3, tag: 'play' }); return draw(); }
     g.stage = 'bot'; draw(); const [u] = await Promise.all([botMove(bot(), c.fen()), wait(g.moves.length ? 700 : 300)]); if (!live(x) || g.over) return;
     if (!u) { g.err = 'The engine stopped answering.'; return draw(); }
     g.moves.push({ uci: u, san: play(c.fen(), u).san }); g.why = false; store(); next();
@@ -90,14 +90,15 @@ export function initPlay(app) {
   async function onMove(uci, san) {
     const x = g, c = chess(), fen = c.fen(), p = play(fen, uci), m = { uci, san: p.san }; g.moves.push(m); g.stage = 'rate'; g.hint = null; g.sure = false; store(); draw();
     let a = await g.before; if (!live(x)) return; a ||= await evalAt(fen, { ms: 500, mpv: 3, tag: 'play' });
-    const b = p.mate ? [{ mate: -0.5, pv: [] }] : await evalAt(p.fen, { ms: 450, tag: 'play' }); if (!live(x) || g.over) return;
+    const b = p.mate ? [{ mate: -0.5, pv: [] }] : await evalAt(p.fen, { ms: bot().deep ? 1000 : 450, tag: 'play' }); if (!live(x) || g.over) return;
     if (a && b) rate(m, a, b, p); store();
     if (bot().coach && /mistake|blunder/.test(m.rate)) { g.stage = 'pause'; return draw(); } next();
   }
   function rate(m, a, b, p) {
     const w = winPct(a[0]), lost = w - (100 - winPct(b[0])), top = a.filter(Boolean).slice(0, 3).filter(l => w - winPct(l) < 2).some(l => l.pv[0] === m.uci);
     m.rate = p.mate || top || a[0].pv[0] === m.uci ? 'best' : lost < 5 ? 'good' : lost < 10 ? 'slip' : lost < 20 ? 'mistake' : 'blunder';
-    if (m.rate === 'best' || m.rate === 'good') return;
+    const fine = m.rate === 'best' || m.rate === 'good'; if (bot().deep) m.plan = explain(chess2(), fine ? m.uci : a[0].pv[0]);
+    if (fine) return;
     m.better = play(chess2(m), a[0].pv[0])?.san; const r = b[0].pv[0], c = new Chess(p.fen), who = bot().name; if (!r) return; m.reply = b[0].pv.slice(0, 5);
     const t = c.move({ from: r.slice(0, 2), to: r.slice(2, 4), promotion: r[4] });
     m.why = b[0].mate > 0 ? (b[0].mate === 1 ? `It lets ${who} give checkmate with ${t.san}.` : `It lets ${who} force checkmate in ${b[0].mate}, starting with ${t.san}.`) : t.captured ? `It lets ${who} take your ${NAMES[t.captured]} with ${t.san}.` : `It lets ${who} play ${t.san}${c.isCheck() ? ', with check' : ''}.`;

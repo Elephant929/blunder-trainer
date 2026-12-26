@@ -35,6 +35,12 @@ const COACH = {
     ouch: 'Careful. Let’s look at that one again.'
   }
 };
+// What a move achieves, in plain words, or '' when nothing stands out.
+export function explain(fen, uci) {
+  const f = look(fen, uci), p = f.press[0];
+  const l = [f.castle && 'gets the king safe and brings the rook in', f.take && `takes the ${NAME[f.take]}`, f.check && 'gives check', p && `puts pressure on the ${NAME[p.type]} on ${p.square}`, f.out && 'brings a piece into play', f.centre && 'takes space in the middle', !f.castle && !f.out && f.scope > 2 && 'gives the piece more squares'].filter(Boolean).slice(0, 2);
+  return l.length ? `${f.san} ${l.join(' and ')}.` : '';
+}
 export const ouch = style => COACH[style]?.ouch || '';
 // lines: the engine's list, best first. Only moves within 5 points of the best are ever recommended.
 export function advise(style, fen, lines) {

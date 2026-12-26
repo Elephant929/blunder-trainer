@@ -5,6 +5,16 @@ const COATS = {
   ginger: { fur: '#f2923c', dark: '#c9651a', ear: '#f9c3a0', eye: '#5fae3b', muzzle: '#fff1df', stripes: true },
   maisey: { fur: '#a9a39b', dark: '#6f6962', ear: '#eab3a8', eye: '#e8b93a', muzzle: '#f4f0ea', stripes: true }
 };
+// Relaxed Uncle wears sunglasses, Uncle Ged reading glasses.
+export function uncle(kind) {
+  const L = 'stroke="#1b1f2e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"', cool = kind === 'relaxed';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M12 98Q16 80 38 80H62Q84 80 88 98Z" fill="${cool ? '#3bb3a3' : '#2c418f'}" ${L}/><path d="M40 70H60V84Q50 92 40 84Z" fill="#e5b08c" ${L}/>
+<ellipse cx="23" cy="48" rx="6" ry="8" fill="#f2c3a0" ${L}/><ellipse cx="77" cy="48" rx="6" ry="8" fill="#f2c3a0" ${L}/><path d="M25 38Q25 12 50 12Q75 12 75 38V52Q75 78 50 78Q25 78 25 52Z" fill="#f2c3a0" ${L}/>
+<path d="M24 42Q20 10 50 8Q80 10 76 42Q72 26 60 25Q44 28 36 24Q27 28 24 42Z" fill="#8a7a6c" ${L}/>
+${cool ? `<path d="M29 41H48Q48 55 38 55Q29 54 29 41ZM52 41H71Q71 54 62 55Q52 55 52 41ZM48 43H52" fill="#1b1f2e" ${L}/><path d="M33 45L38 45M56 45L61 45" stroke="#fff" stroke-width="2" stroke-linecap="round"/>` : `<circle cx="38" cy="47" r="2.8" fill="#1b1f2e"/><circle cx="62" cy="47" r="2.8" fill="#1b1f2e"/><g fill="none" ${L}><circle cx="38" cy="47" r="9"/><circle cx="62" cy="47" r="9"/><path d="M47 47H53M31 34Q37 31 43 34M57 34Q63 31 69 34"/></g>`}
+<path d="M50 50Q55 58 49 59" fill="none" ${L}/><path d="M${cool ? '39 65Q50 76 61 65Z' : '41 66Q50 72 59 66'}" fill="${cool ? '#fff' : 'none'}" ${L}/></svg>`;
+  return 'data:image/svg+xml,' + encodeURIComponent(svg);
+}
 export function cat(name, evil) {
   const c = COATS[name], line = '#1b1f2e', L = `stroke="${line}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"`;
   const eye = x => evil
