@@ -20,6 +20,7 @@ import { initHome } from './home.js';
 import { newReport } from './report.js';
 import { initRecord } from './record.js';
 import { initPeople, liveNow } from './lichess.js';
+import { initArena } from './arena.js';
 import { initPlay } from './play.js';
 import { isFen, split, head, positions, SAMPLE } from './pgn.js';
 const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -228,16 +229,17 @@ function showPly(b, board, flip) {
 let view = 'home';
 function route() {
   $('toast').hidden = true;
-  const at = location.hash.slice(1), tab = { coach: 'coaches', online: 'people' }[at]; view = tab ? 'play' : ['train', 'play', 'add', 'deck', 'find', 'live', 'open', 'watch', 'fun'].includes(at) ? at : 'home';
+  const at = location.hash.slice(1), tab = { coach: 'coaches', online: 'people' }[at]; view = tab ? 'play' : ['train', 'play', 'add', 'deck', 'find', 'live', 'match', 'open', 'watch', 'fun'].includes(at) ? at : 'home';
   if (people?.playing() && view !== 'live') { toast('Finish your live game first.'); view = 'live'; history.replaceState(null, '', '#live'); }
-  if (view === 'live' && !people?.has()) view = 'play'; $('v-live').hidden = view !== 'live';
+  if (arena?.playing() && view !== 'match') { toast('Finish your live game first.'); view = 'match'; history.replaceState(null, '', '#match'); }
+  if (view === 'live' && !people?.has() || view === 'match' && !arena?.has()) view = 'play'; $('v-live').hidden = view !== 'live'; $('v-match').hidden = view !== 'match'; if (view !== 'match') arena?.away();
   if (view === 'find' && !puz?.active() || view === 'fun' && !fun?.active()) { view = 'deck'; history.replaceState(null, '', '#deck'); } $('v-fun').hidden = view !== 'fun'; if (view !== 'fun') fun?.stop();
   $('v-watch').hidden = view !== 'watch'; view === 'watch' ? watch?.show() : watch?.stop(); view === 'open' ? openings?.show() : openings?.stop();
-  $('v-find').hidden = view !== 'find'; for (const v of ['home', 'train', 'play', 'open', 'add', 'deck']) { $('v-' + v).hidden = v !== view; v === (view === 'find' || view === 'fun' ? 'deck' : view === 'live' || view === 'watch' ? 'play' : view) ? $('n-' + v).setAttribute('aria-current', 'page') : $('n-' + v).removeAttribute('aria-current'); }
-  if (tab) game?.pick(tab); else if (at === 'play' && /coaches|people/.test(game?.tab())) game.pick('bots'); marks(); if (view === 'play') game?.show(); if (view === 'train' && (!tr || tr.stage === 'idle')) nextCard(); refresh();
+  $('v-find').hidden = view !== 'find'; for (const v of ['home', 'train', 'play', 'open', 'add', 'deck']) { $('v-' + v).hidden = v !== view; v === (view === 'find' || view === 'fun' ? 'deck' : /^(live|match|watch)$/.test(view) ? 'play' : view) ? $('n-' + v).setAttribute('aria-current', 'page') : $('n-' + v).removeAttribute('aria-current'); }
+  if (tab) game?.pick(tab); else if (at === 'play' && /coaches|people/.test(game?.tab())) game.pick('bots'); marks(); game?.shown(); if (view === 'play') game?.show(); if (view === 'train' && (!tr || tr.stage === 'idle')) nextCard(); refresh();
 }
 // Coaches and Online are parts of the Play page with a place of their own in the menu.
-function marks() { const at = view === 'live' ? 'online' : view === 'play' ? { coaches: 'coach', people: 'online' }[game?.tab()] : null; for (const k of ['coach', 'online']) $('n-' + k).toggleAttribute('aria-current', at === k); if (at) $('n-play').removeAttribute('aria-current'); else if (view === 'play') $('n-play').setAttribute('aria-current', 'page'); }
+function marks() { const at = view === 'live' || view === 'match' ? 'online' : view === 'play' ? { coaches: 'coach', people: 'online' }[game?.tab()] : null; for (const k of ['coach', 'online']) $('n-' + k).toggleAttribute('aria-current', at === k); if (at) $('n-play').removeAttribute('aria-current'); else if (view === 'play') $('n-play').setAttribute('aria-current', 'page'); }
 function refresh() {
   drawSync(); drawScan(); const n = eachDue().length; $('due').textContent = n; $('due').hidden = !n;
   if (view === 'deck') drawDeck();
@@ -579,6 +581,9 @@ function bigBoard(on) {
   document.documentElement.classList.toggle('big', on); document.querySelectorAll('.bigbtn').forEach(b => { b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${on ? SMALL : BIG}</svg>${on ? 'Smaller board' : 'Bigger board'}`; });
 }
 document.querySelectorAll('.field').forEach(f => { const b = document.createElement('button'); b.className = 'bigbtn'; f.append(b); });
+// Every board has a way back to the main screen. Games against bots are kept, and their clock waits.
+document.querySelectorAll('.field').forEach(f => f.insertAdjacentHTML('afterbegin', '<button class="homebtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500 1.500 12H5v9h5.500v-6h3v6H19v-9h3.500Z"/></svg>Home</button>'));
+document.addEventListener('click', e => { if (e.target.closest('.homebtn')) location.hash = 'home'; });
 const flipBig = () => { const on = !document.documentElement.classList.contains('big'); setPref('big', on ? '1' : '0'); bigBoard(on); scrollTo(0, 0); };
 document.addEventListener('click', e => { if (e.target.closest('.bigbtn')) flipBig(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]') && document.documentElement.classList.contains('big')) flipBig(); });
@@ -587,7 +592,7 @@ addEventListener('hashchange', () => { flushNote(); route(); });
 // Tapping the menu item you are already on goes back to its first page.
 $('top').addEventListener('click', e => { const a = e.target.closest('nav a'); if (a && a.hash === location.hash) { flushNote(); route(); } });
 // Games against bots are saved after every move, so only a live game keeps you here.
-$('catlink').addEventListener('click', e => { if (people?.playing()) { e.preventDefault(); toast('Finish your live game first.'); } else flushNote(); });
+$('catlink').addEventListener('click', e => { if (people?.playing() || arena?.playing()) { e.preventDefault(); toast('Finish your live game first.'); } else flushNote(); });
 addEventListener('resize', () => rv && graph());
 setInterval(() => { if (tr?.stage === 'idle' && document.visibilityState === 'visible') refresh(); }, 30000);
 
@@ -602,18 +607,18 @@ function playFrom(fen, me, from) {
 let game = null;
 const setPref = (k, v) => { try { localStorage.setItem('bt-set:' + k, v); } catch {} }, getPref = k => { try { return localStorage.getItem('bt-set:' + k); } catch { return null; } };
 bigBoard(getPref('big') === '1');
-let people = null, watch = null, fun = null, home = null; const reports = () => settings.reports();
+let people = null, arena = null, watch = null, fun = null, home = null; const reports = () => settings.reports();
 $('rreport').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) rv?.rep?.click(b); });
 // The K.O. finish, if it is switched on for this result.
 const showKo = o => settings.ko(o.kind) ? ko({ ...o, volume: settings.talk().volume }) : Promise.resolve();
-const settings = initSettings({ demo: k => { const b = as('ginger1', k === 'lose'); ko({ kind: k, face: game.face(b, 1), title: k === 'win' ? 'You win!' : 'You lose!', sub: k === 'win' ? `${b.name} is knocked out.` : `${b.name} wins by knockout.`, volume: settings.talk().volume }); }, get: getPref, set: setPref, changed: () => { refresh(); game.redraw(); people.redraw(); watch.redraw(); fun.redraw(); } });
+const settings = initSettings({ demo: k => { const b = as('ginger1', k === 'lose'); ko({ kind: k, face: game.face(b, 1), title: k === 'win' ? 'You win!' : 'You lose!', sub: k === 'win' ? `${b.name} is knocked out.` : `${b.name} wins by knockout.`, volume: settings.talk().volume }); }, get: getPref, set: setPref, changed: () => { refresh(); game.redraw(); people.redraw(); arena.redraw(); watch.redraw(); fun.redraw(); } });
 const voices = initRecord({ esc, toast, volume: () => settings.talk().volume || .8 });
 // Opening a game from a coach's button picks that coach, unless the game already has one.
 const chosen = () => { const id = rv?.g?.id, want = getPref('coach') || 'ged', has = id && coachOf(id); if (!id) return; if (has && has !== want) toast(`${coaches.find(b => b.id === has)?.name} is already the coach for this game.`); keepCoach(id, want); drawCoach(); };
 // told: the game has just had its report, so the review doesn't repeat it.
 const reviewGame = (pgn, me) => { openGame(head(pgn)); if (!rv) return; rv.told = true; chosen(); if (rv.me !== me) { rv.me = me; drawHead(); drawEdit(); drawReview(); scan(); } };
 const replay = initReplay({ esc, toast, options: () => game.options(), last: () => getPref('bot'), get: () => location.hash = 'add', play: (fen, bot, me, real) => takeOver(fen, bot, me, null, null, real), games: () => allGames().map(g => ({ ...g, me: mine(g), info: [outcome(g), fmtDate(g.date), g.opening].filter(Boolean).join(', ') })) });
-game = initPlay({ moved: () => { if (/^#(coach|online)$/.test(location.hash)) history.replaceState(null, '', '#play'); marks(); }, replay: () => replay.open(), ko: showKo, recs: () => getPref('recs') !== '0', setRecs: v => setPref('recs', v ? '1' : '0'), reports, playFrom, analysing: () => !!rv?.g, people: () => people.panel(), connect: () => people.connect(), premoves: () => getPref('pre') !== '0', talk: () => settings.talk(), esc, toast, games: () => readKey(key('play')), save: (id, d) => save('play', id, d), clear: () => localStorage.removeItem(key('play')), current: () => readKey(key('playing')).id, setCurrent: id => { try { localStorage.setItem(key('playing'), JSON.stringify({ id })); } catch {} }, player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
+game = initPlay({ moved: () => { if (/^#(coach|online)$/.test(location.hash)) history.replaceState(null, '', '#play'); marks(); }, replay: () => replay.open(), ko: showKo, recs: () => getPref('recs') !== '0', setRecs: v => setPref('recs', v ? '1' : '0'), reports, playFrom, analysing: () => !!rv?.g, people: () => people.panel(), duel: () => arena.html(), connect: () => people.connect(), premoves: () => getPref('pre') !== '0', talk: () => settings.talk(), esc, toast, games: () => readKey(key('play')), save: (id, d) => save('play', id, d), clear: () => localStorage.removeItem(key('play')), current: () => readKey(key('playing')).id, setCurrent: id => { try { localStorage.setItem(key('playing'), JSON.stringify({ id })); } catch {} }, player: () => player, lineHtml, last: () => getPref('bot'), setLast: v => setPref('bot', v), go: v => location.hash = v,
   saveCard: (d, g, me) => { const id = cardId(d), old = cards.get(id); save('cards', id, makeCard(withSaved(d), g, me, old?.note || '', old)); },
   solved: id => { const f = finds.get(id); if (f) save('finds', id, { ...f, solved: true }); }, coach: () => getPref('coach') || 'ged', setCoach: v => setPref('coach', v), open: id => { const g = allGames().find(g => g.id === id); if (g) { openGame(g); chosen(); } },
   recent: () => allGames().sort((a, b) => stamp(b).localeCompare(stamp(a))).slice(0, 5).map(g => ({ id: g.id, white: g.white, black: g.black, info: [outcome(g), fmtDate(g.date), g.opening].filter(Boolean).join(', ') })),
@@ -622,16 +627,19 @@ game = initPlay({ moved: () => { if (/^#(coach|online)$/.test(location.hash)) hi
 /* ---------- real people ---------- */
 fun = initFun({ esc, playFrom, talk: () => settings.talk(), face: (b, big) => game.face(b, big), get: () => readKey(key('fun')).me, put: d => save('fun', 'me', d), home: () => { fun.stop(); location.hash = 'deck'; if (view === 'deck') refresh(); }, seen: () => { try { return JSON.parse(getPref('seen')) || []; } catch { return []; } }, setSeen: l => setPref('seen', JSON.stringify(l)) });
 $('funhome').addEventListener('click', e => { const b = e.target.closest('[data-fun]'); if (b) { fun.start(b.dataset.fun); location.hash = 'fun'; } });
-home = initHome({ music: () => settings.music.on(), esc, el: $('home'), player: () => player, face: (b, big) => game.face(b, big), fun: () => fun.today(), due: () => eachDue().length, cards: () => cards.size, unfinished: () => game.unfinished(), games: () => allGames().length, go: v => location.hash = v, act: { daily: () => { fun.start('daily'); location.hash = 'fun'; }, replay: () => replay.open(), look: () => settings.open('look'), music: () => { settings.music.flip(); home.draw(); }, resume: id => { location.hash = 'play'; game.resume(id); } } });
-people = initPeople({ ko: showKo, reports, playFrom, esc, toast, premoves: () => getPref('pre') !== '0', panel: () => game.panel(), coaches: act => game.coachPick('l', act), setCoach: v => setPref('coach', v), review: reviewGame,
+home = initHome({ turns: () => arena?.turns() || 0, music: () => settings.music.on(), esc, el: $('home'), player: () => player, face: (b, big) => game.face(b, big), fun: () => fun.today(), due: () => eachDue().length, cards: () => cards.size, unfinished: () => game.unfinished(), games: () => allGames().length, go: v => location.hash = v, act: { daily: () => { fun.start('daily'); location.hash = 'fun'; }, replay: () => replay.open(), look: () => settings.open('look'), music: () => { settings.music.flip(); home.draw(); }, resume: id => { location.hash = 'play'; game.resume(id); } } });
+people = initPeople({ busy: () => arena.on(), ko: showKo, reports, playFrom, esc, toast, premoves: () => getPref('pre') !== '0', panel: () => game.panel(), coaches: act => game.coachPick('l', act), setCoach: v => setPref('coach', v), review: reviewGame,
   show: () => { if (location.hash === '#live') route(); else location.hash = 'live'; scrollTo(0, 0); }, leave: () => { location.hash = 'online'; }, refreshGames: () => { location.hash = 'add'; refreshGames(); },
   // Everything that uses the engine stops when a game against a person begins.
   quiet: () => { stopScan(); if (rv) closeReview(); game.park(); if ($('dlg').open) $('dlg').close(); engine.stopAll(); } });
-watch = initWatch({ ko: showKo, esc, face: (b, big) => game.face(b, big), options: () => game.options(), coachPick: (a, b) => game.coachPick(a, b), setCoach: v => setPref('coach', v), review: reviewGame, playFrom, talk: () => settings.talk(), blocked: () => people.playing() || liveNow(), back: () => location.hash = 'play', get: getPref, set: setPref });
-const openings = initOpenings({ last: () => getPref('bot'), esc, toast, bots: () => game.options(), play: takeOver, playFrom, blocked: () => people.playing() || liveNow() });
-engine.blocked = () => people.playing() || liveNow();
+arena = initArena({ ko: showKo, reports, playFrom, esc, toast, player: () => player, premoves: () => getPref('pre') !== '0', options: () => game.options(), coaches: act => game.coachPick('q', act), setCoach: v => setPref('coach', v), review: reviewGame, busy: () => people.playing(), changed: () => home.draw(),
+  bot: (id, ms) => { game.startClock(id, ms); location.hash = 'play'; }, show: () => { if (location.hash === '#match') route(); else location.hash = 'match'; scrollTo(0, 0); }, leave: () => { if (location.hash === '#online') route(); else location.hash = 'online'; },
+  quiet: () => { stopScan(); if (rv) closeReview(); game.park(); if ($('dlg').open) $('dlg').close(); engine.stopAll(); } });
+watch = initWatch({ ko: showKo, esc, face: (b, big) => game.face(b, big), options: () => game.options(), coachPick: (a, b) => game.coachPick(a, b), setCoach: v => setPref('coach', v), review: reviewGame, playFrom, talk: () => settings.talk(), blocked: () => people.playing() || arena.on() || liveNow(), back: () => location.hash = 'play', get: getPref, set: setPref });
+const openings = initOpenings({ last: () => getPref('bot'), esc, toast, bots: () => game.options(), play: takeOver, playFrom, blocked: () => people.playing() || arena.on() || liveNow() });
+engine.blocked = () => people.playing() || arena.on() || liveNow();
 
 /* ---------- start ---------- */
 const back = people.returned(), linked = new URLSearchParams(location.search).get('player'); let last = ''; try { last = localStorage.getItem('bt:last') || ''; } catch {}
 settings.use(); setPlayer(linked || last); loadDeck(); game.load();
-if (back) history.replaceState(null, '', location.pathname + location.search + '#online'); route(); if (player) getGames(player); sync(); if (people.wasLive()) people.connect();
+if (back) history.replaceState(null, '', location.pathname + location.search + '#online'); route(); if (player) getGames(player); sync(); if (people.wasLive()) people.connect(); arena.boot();

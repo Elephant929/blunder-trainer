@@ -14,6 +14,8 @@ Sign in with your username and a PIN of your choice to open the same flashcards 
 
 **Play any opening** lists every named opening and gambit, shows the moves and what each one does, and lets you practise against a bot or move both sides.
 
+The Online page also has Blitz, Rapid and Daily games against anyone on Checkmeow (`public/arena.js`). They run on the game server of the sister app Checkmeow Play (`server/worker.js` in the cat-chess repository), so players of both apps meet. Players have no account and no typed name: a secret key in the browser and one of 32 cats. The engine is off during a game. Bots can be played with the same clock.
+
 You can also play real people on Lichess with your own account (`public/lichess.js`, using its Board API). The engine is off for the whole game, because Lichess forbids computer help.
 
 **Fun puzzles** gives five short puzzles a day, endless ones, a two-minute rush and another go at the ones you missed. They come from Lichess and from public Chess.com games, found with Stockfish.

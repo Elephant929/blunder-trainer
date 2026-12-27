@@ -2,12 +2,13 @@
 import { Chess } from './chess.js';
 import { Board } from './board.js';
 import { newReport } from './report.js';
+import { showClock } from './clock.js';
 const HOST = 'https://lichess.org', CLIENT = 'blunder-trainer', SCOPES = 'board:play challenge:read challenge:write', $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms));
 const store = { get: k => { try { return localStorage.getItem('bt-lichess:' + k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem('bt-lichess:' + k) : localStorage.setItem('bt-lichess:' + k, v); } catch {} } };
 const form = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])), standard = v => !v || v === 'standard' || v === 'fromPosition';
 const TIMES = [['10+0', '10 minutes'], ['10+5', '10 minutes + 5 seconds a move'], ['15+10', '15 minutes + 10 seconds a move'], ['30+0', '30 minutes'], ['5+3', '5 minutes + 3 seconds (friends only)']];
 // True while a live game is on, in this tab or another one.
-export const liveNow = () => +store.get('live') > Date.now();
+export const liveNow = () => +store.get('live') > Date.now(), setLive = on => store.set('live', on ? Date.now() + 60000 : null);
 
 // app: {esc, toast, premoves, show(), panel(), review(pgn, me), quiet(), refreshGames, asleep}
 export function initPeople(app) {
@@ -63,7 +64,7 @@ export function initPeople(app) {
   }
   function onEvent(e) {
     const id = e.game?.gameId || e.game?.id;
-    if (e.type === 'gameStart') { const ok = standard(e.game.variant?.key) && e.game.compat?.board !== false && e.game.speed !== 'correspondence'; if (ok && !playing()) { stopSeek(); return open(id); } if (G?.id !== id) others.set(id, e.game); if (expecting && !ok) stopSeek(); }
+    if (e.type === 'gameStart') { const ok = standard(e.game.variant?.key) && e.game.compat?.board !== false && e.game.speed !== 'correspondence'; if (ok && !playing() && !app.busy()) { stopSeek(); return open(id); } if (G?.id !== id) others.set(id, e.game); if (expecting && !ok) stopSeek(); }
     else if (e.type === 'gameFinish') others.delete(id);
     else if (e.type === 'challenge') { if (e.challenge.challenger?.id !== me.id) incoming.set(e.challenge.id, e.challenge); }
     else if (e.type === 'challengeCanceled') incoming.delete(e.challenge.id);
@@ -86,10 +87,10 @@ export function initPeople(app) {
 
   /* ----- a live game ----- */
   const chess = () => { const c = new Chess(G.fen), l = G.pending && G.moves.length === G.at ? [...G.moves, G.pending] : G.moves; for (let u of l) { if (/^e[18][ah][18]$/.test(u) && u[1] === u[3] && c.get(u.slice(0, 2))?.type === 'k') u = u.slice(0, 2) + (u[2] === 'h' ? 'g' : 'c') + u[3]; c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); } return c; };
-  const hold = () => { if (playing()) store.set('live', Date.now() + 60000); };
+  const hold = () => { if (playing()) setLive(true); };
   setInterval(() => { if (!G) return; hold(); drawClocks(); }, 1000); setInterval(() => { if (playing() && G.clock && !$('v-live').hidden) drawClocks(); }, 200);
   const awake = async () => { try { if (playing() && document.visibilityState === 'visible') lock = await navigator.wakeLock?.request('screen'); } catch {} }; document.addEventListener('visibilitychange', awake);
-  function free() { store.set('live', null); lock?.release?.().catch(() => {}); lock = null; }
+  function free() { setLive(false); lock?.release?.().catch(() => {}); lock = null; }
   async function open(id) {
     if (G?.id === id && !G.over) return; if (G) { G.closed = true; G.ctl?.abort(); }
     const g = G = { id, moves: [], names: {}, st: {}, my: 'w', path: `/api/board/game/${id}/` }; others.delete(id); noReport(); hold(); awake(); app.quiet(); app.show(); draw(); let back = 800;
@@ -124,8 +125,7 @@ export function initPeople(app) {
   board.onCancel = () => { G.pre = null; draw(); };
   function drawClocks() {
     for (const [el, s] of [['lt', G.my === 'w' ? 'b' : 'w'], ['lm', G.my]]) {
-      const c = G.clock, e = $(el).lastElementChild; if (!c) { e.textContent = ''; continue; } const run = !G.over && G.moves.length > 1 && G.turn === s, ms = Math.max(0, c[s] - (run ? performance.now() - c.at : 0)), t = Math.ceil(ms / 1000);
-      e.textContent = ms < 10000 ? (ms / 1000).toFixed(1) : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; e.className = 'clock' + (run ? ' on' : '') + (ms < 30000 && !G.over ? ' low' : '');
+      const c = G.clock, run = !!c && !G.over && G.moves.length > 1 && G.turn === s; showClock($(el).lastElementChild, c && c[s] - (run ? performance.now() - c.at : 0), run, G.over);
     }
   }
   const noReport = () => { rep?.stop(); rep = peek = null; };
