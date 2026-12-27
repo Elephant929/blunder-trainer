@@ -1,4 +1,6 @@
-# Blunder trainer
+# Checkmeow Train
+
+The name players see is in `public/name.js`, `public/index.html` and `public/manifest.webmanifest`. The project itself is still called blunder-trainer.
 
 Turn the mistakes from your own Chess.com games into flashcards, and practise them until they stick.
 

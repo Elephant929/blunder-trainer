@@ -7,6 +7,7 @@ import { initFinds } from './finds.js';
 import { tellStory } from './story.js';
 import { initOpenings } from './openings.js';
 import { findPuzzles } from './tactics.js';
+import { NAME } from './name.js';
 import { advise, judge } from './coaches.js';
 import { RATE, findLure, isBad, mark } from './kinds.js';
 import { BOTS, as } from './bots.js';
@@ -523,7 +524,7 @@ function backup() {
 }
 const validCard = c => { try { return !!(play(c.fen, c.wrong.uci) && c.best.length && c.best.every(b => play(c.fen, b.uci)) && ['due', 'ivl', 'ease', 'reps', 'lapses'].every(k => Number.isFinite(c.srs[k])) && Number.isFinite(c.created) && [c.bad, c.want].every(l => l == null || Array.isArray(l) && l.every(m => typeof m.san === 'string' && play(c.fen, m.uci))) && [c.wBest, c.wWrong].every(w => w == null || Number.isFinite(w)) && [c.pv, c.refute].every(l => !l || Array.isArray(l) && l.every(u => /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u))) && (!c.last || /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(c.last)) && (!c.game?.url || /^https:\/\//.test(c.game.url))); } catch { return false; } };
 function restore(text) {
-  let d; try { d = JSON.parse(text); } catch {} if (d?.app !== 'blunder-trainer' || !d.cards) return toast('That is not a Blunder trainer backup file.');
+  let d; try { d = JSON.parse(text); } catch {} if (d?.app !== 'blunder-trainer' || !d.cards) return toast(`That is not a ${NAME} backup file.`);
   const all = readKey(key('cards')); let n = 0, bad = 0; const add = [];
   for (const [id, c] of Object.entries(d.cards)) { if (!/^c-\w+$/.test(id) || !validCard(c)) { bad++; continue; } if (!all[id] || (c.srs.reps || 0) > (all[id].srs.reps || 0)) { all[id] = c; n++; add.push(id); } }
   try { localStorage.setItem(key('cards'), JSON.stringify(all)); } catch { return toast('This browser has no room to load that backup.'); }

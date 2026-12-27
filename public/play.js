@@ -4,6 +4,7 @@ import { Board } from './board.js';
 import P from './pieces.js';
 import { engine, winPct } from './engine.js';
 import { play, side, evalAt, analyse } from './analysis.js';
+import { NAME } from './name.js';
 import { advise, explain, ouch, judge } from './coaches.js';
 import { KINDS, RATE, findLure, isBad, mark, legend } from './kinds.js';
 import { loadBook, locate, known } from './openings-book.js';
@@ -191,7 +192,7 @@ export function initPlay(app) {
   const date = () => { const d = new Date(g.start); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
   function pgn() {
     const me = app.player() || 'You', b = bot().name, d = date().replace(/-/g, '.'), t = new Date(g.start).toTimeString().slice(0, 8), c = chess(), res = c.isCheckmate() ? (c.turn() === 'w' ? '0-1' : '1-0') : /^Draw/.test(g.over) ? '1/2-1/2' : g.me === 'w' ? '0-1' : '1-0';
-    return `[Event "Blunder trainer game"]\n[White "${g.me === 'w' ? me : b}"]\n[Black "${g.me === 'w' ? b : me}"]\n[Result "${res}"]\n[UTCDate "${d}"]\n[UTCTime "${t}"]\n${g.fen ? `[SetUp "1"]\n[FEN "${g.fen}"]\n` : ''}\n${g.moves.map((m, i) => (no(g, i) && no(g, i) + ' ') + m.san).join(' ')} ${res}`;
+    return `[Event "${NAME} game"]\n[White "${g.me === 'w' ? me : b}"]\n[Black "${g.me === 'w' ? b : me}"]\n[Result "${res}"]\n[UTCDate "${d}"]\n[UTCTime "${t}"]\n${g.fen ? `[SetUp "1"]\n[FEN "${g.fen}"]\n` : ''}\n${g.moves.map((m, i) => (no(g, i) && no(g, i) + ' ') + m.san).join(' ')} ${res}`;
   }
   const acts = {
     reset: () => { if (g.wipe || !g.moves.length) return reset(); g.wipe = true; drawPanel(); },
