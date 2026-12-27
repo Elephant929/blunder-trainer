@@ -20,6 +20,8 @@ You can also play real people on Lichess with your own account (`public/lichess.
 
 Each move gets a type with its own colour and symbol (`public/kinds.js`): brilliant, great, best, good, tricky, inaccuracy, mistake, miss or blunder. A tricky move isn't a bad one. It sets a trap or leaves only one good answer.
 
+**Bigger board** under the board hides the menu and fills the height of the window. Escape brings it back.
+
 **Settings** has seven drawn backgrounds or your own colour (`public/themes.js`), board colours, cat pieces, piece size, sounds, voice lines, your own recorded voices, a report after every game with a rating guess and your best and brilliant moves, premoves and what the board shows.
 
 ## How it works

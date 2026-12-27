@@ -50,7 +50,7 @@ input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);
 dialog{border:0;border-radius:14px;background:var(--bg);color:var(--ink);width:min(480px,calc(100% - 32px));padding:20px}dialog::backdrop{background:#0d1330a8}dialog .mini{max-width:260px;margin:0 auto 14px}
 #toast{position:fixed;left:50%;bottom:20px;translate:-50%;background:#151a33;color:#fff;border:1px solid #56608c;border-radius:10px;padding:8px 16px;display:flex;gap:12px;align-items:center;z-index:9;width:max-content;max-width:calc(100% - 32px)}#toast button{background:none;color:var(--sun);border:0}
 footer{padding:16px;color:var(--dim);font-size:14px;border-top:1px solid var(--line)}
-@media(min-width:800px){.play{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,1fr);min-height:calc(100svh - 62px)}.field{padding:24px;justify-content:flex-start;position:sticky;top:0;height:100svh}#redit{margin-top:18px}.board{border-radius:6px;width:min(100%,calc(100svh - 170px))}.panel{padding:32px 28px;margin:0}.how{grid-template-columns:1fr 1fr}}
+@media(min-width:800px){.play{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,1fr);min-height:calc(100svh - 62px)}.field{padding:24px;justify-content:flex-start;position:sticky;top:0;height:100svh}#redit{margin-top:18px}.board{border-radius:6px;width:min(100%,calc(100svh - 170px - var(--bar1,0px) - var(--bar2,0px)))}.panel{padding:32px 28px;margin:0}.how{grid-template-columns:1fr 1fr}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #gbox{margin-bottom:44px}
 #uform .row{margin-top:0}#uform .go{flex:none}#ustat:empty{margin:0}.how.one{grid-template-columns:1fr;margin-top:44px}.how.one .row{margin-bottom:0}
@@ -172,3 +172,14 @@ input,select,textarea,.bot,.set,.how,.advice,.rate,.bubble,.coachcard{border-rad
 @media(prefers-reduced-motion:reduce){.tile:hover{transform:none}}
 @media(max-width:420px){#catlink{white-space:normal;width:min-content;font-size:14px;line-height:1.2}}@media(max-width:380px){#brand{gap:6px}#catlink{font-size:12px!important;padding-inline:2px}#brand h1{font-size:clamp(16px,5vw,18px)}#brand button{padding:6px 8px;font-size:14px}}
 .look{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+
+/* The big board. Upright phones already show the board at full width, so they have no button. */
+.bigbtn{display:none;align-items:center;gap:8px;min-height:40px;padding:6px 14px;font-size:15px;color:#fff;background:color-mix(in srgb,var(--field) 85%,transparent);border-color:#ffffff40}.bigbtn svg{width:20px;height:20px;fill:currentColor}
+@media(min-aspect-ratio:1/1),(min-width:600px){.bigbtn{display:inline-flex}
+html.big body:has(main>.play:not([hidden]):not(.pick),main>section:not([hidden]) #review:not([hidden])) :is(#top,#signbar,footer){display:none}
+html.big .play:not([hidden]):not(.pick) .bigbtn{position:fixed;top:12px;right:14px;z-index:5}html.big .play:not([hidden]):not(.pick) .panel{margin:62px 14px 14px 0;border-radius:26px}
+html.big .play:not([hidden]):not(.pick) .field{padding:12px;gap:8px;height:auto;justify-content:center}html.big .play:not([hidden]):not(.pick) .board,html.big .play:not([hidden]):not(.pick) .who{min-width:0;width:var(--big)}html.big .play:not([hidden]):not(.pick){--used:24px}html.big #v-live,html.big #v-watch{--used:128px!important}html.big #review{--used:148px!important}}
+@media(min-aspect-ratio:1/1){html.big .play:not([hidden]):not(.pick){--big:min(100svh - var(--used),100vw - 350px);display:grid;grid-template-columns:auto minmax(300px,440px);justify-content:center;min-height:100svh;align-items:start}html.big .play:not([hidden]):not(.pick) .field{position:sticky;top:0;min-height:100svh}}
+@media(max-aspect-ratio:1/1) and (min-width:600px){html.big .play:not([hidden]):not(.pick){--big:min(100vw - 24px,100svh - 260px);display:block}html.big .play:not([hidden]):not(.pick) .panel{margin:0 12px 12px}html.big .play:not([hidden]):not(.pick) .field{position:static;padding-top:62px}}
+/* Room for the button under the board when the header is taller. */
+body:has(#signbar:not([hidden])){--bar1:52px}@media(max-width:1339px){body{--bar2:44px}}

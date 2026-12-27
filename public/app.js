@@ -573,6 +573,15 @@ for (const i of ['auto', 'minor']) { try { const v = localStorage.getItem('bt-se
 document.addEventListener('change', e => { if (e.target.id === 'me') { rv.me = e.target.value; rv.d = rv.mode = null; drawEdit(); drawReview(); scan(); } });
 document.addEventListener('input', e => { if (e.target.id === 'dnote') rv.note = e.target.value; if (e.target.id === 'tnote') { clearTimeout(noteT); noteT = setTimeout(flushNote, 900); } });
 document.addEventListener('click', e => { if (e.target.id !== 'graph') return; const b = e.target.getBoundingClientRect(), at = (e.clientX - b.left) / b.width * (rv.pos.length - 1), f = rv.found.find(f => Math.abs(f.ply + 1 - at) < Math.max(1, rv.pos.length / 30)); f ? pick(f) : step(Math.round(at)); });
+// The big board: the menu steps aside and the board fills the height of the window. Escape or the same button brings it back.
+const BIG = '<path d="M4 4h7v2.500H8.300l4 4-1.800 1.800-4-4V11H4Zm16 16h-7v-2.500h2.700l-4-4 1.800-1.800 4 4V13H20Z"/>', SMALL = '<path d="M11 11H4V8.500h2.700l-4-4 1.800-1.800 4 4V4H11Zm2 2h7v2.500h-2.700l4 4-1.800 1.800-4-4V20H13Z"/>';
+function bigBoard(on) {
+  document.documentElement.classList.toggle('big', on); document.querySelectorAll('.bigbtn').forEach(b => { b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${on ? SMALL : BIG}</svg>${on ? 'Smaller board' : 'Bigger board'}`; });
+}
+document.querySelectorAll('.field').forEach(f => { const b = document.createElement('button'); b.className = 'bigbtn'; f.append(b); });
+const flipBig = () => { const on = !document.documentElement.classList.contains('big'); setPref('big', on ? '1' : '0'); bigBoard(on); scrollTo(0, 0); };
+document.addEventListener('click', e => { if (e.target.closest('.bigbtn')) flipBig(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]') && document.documentElement.classList.contains('big')) flipBig(); });
 document.addEventListener('keydown', e => { if (view !== 'add' || !rv?.g || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (e.key === 'ArrowLeft') step(rv.ply - 1); if (e.key === 'ArrowRight') step(rv.ply + 1); });
 addEventListener('hashchange', () => { flushNote(); route(); });
 // Tapping the menu item you are already on goes back to its first page.
@@ -592,6 +601,7 @@ function playFrom(fen, me, from) {
 }
 let game = null;
 const setPref = (k, v) => { try { localStorage.setItem('bt-set:' + k, v); } catch {} }, getPref = k => { try { return localStorage.getItem('bt-set:' + k); } catch { return null; } };
+bigBoard(getPref('big') === '1');
 let people = null, watch = null, fun = null, home = null; const reports = () => settings.reports();
 $('rreport').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) rv?.rep?.click(b); });
 // The K.O. finish, if it is switched on for this result.
