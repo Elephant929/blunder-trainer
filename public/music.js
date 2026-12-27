@@ -4,8 +4,8 @@ export const TRACKS = {
   easy: ['Easy going', 'Seth_Makes_Sounds', 691837], kitty: ['Kitten and yarn', 'Venus17', 840648], town: ['Little town', 'SciCodeDev', 442911], piano: ['Calm piano', 'Seth_Makes_Sounds', 679738],
   bossa: ['Bossa café', 'caboodle.tools', 883494], pixel: ['Pixel adventure', 'edtijo', 240376], epic: ['Epic battle', 'Bertsz', 545459]
 };
-export const MUSIC = { on: true, track: 'easy', volume: 30 }; // the settings to start with; the track 'mix' plays them all in turn
-const IDS = Object.keys(TRACKS), files = {}; let base = 'music/', want = { on: false, track: 'easy', volume: 0 }, el = null, ac = null, gain = null, now = null, tapped = false, held = false, quiet = 0, timer, bag = [];
+export const MUSIC = { on: true, track: 'mix', volume: 30 }; // the settings to start with; the track 'mix' plays them all in turn
+const IDS = Object.keys(TRACKS), files = {}; let base = 'music/', want = { on: false, track: 'easy', volume: 0 }, el = null, ac = null, gain = null, now = null, tapped = false, held = false, quiet = 0, timer, bag = [], last = null;
 export const playing = () => el && !el.paused ? now : null;
 const loud = () => { const v = (want.volume / 100) ** 1.6 * (Date.now() < quiet ? .25 : 1); if (gain) gain.gain.setTargetAtTime(v, ac.currentTime, .12); else if (el) el.volume = v; };
 // The whole file is fetched first, so that it can repeat on every phone. On iPhones only a gain node can change the volume.
@@ -14,7 +14,7 @@ function setup() {
   el = new Audio(); el.onended = () => { now = null; update(); }; const A = window.AudioContext || window.webkitAudioContext;
   if (A) try { ac = new A(); gain = ac.createGain(); gain.gain.value = 0; ac.createMediaElementSource(el).connect(gain); gain.connect(ac.destination); } catch { ac = gain = null; }
 }
-function next() { if (!bag.length) bag = IDS.filter(x => x !== now).sort(() => Math.random() - .5); return bag.pop(); }
+function next() { if (!bag.length) bag = IDS.filter(x => x !== last).sort(() => Math.random() - .5); return last = bag.pop(); }
 async function update() {
   const go = want.on && want.volume > 0 && tapped && !held && !document.hidden; if (!go) { el?.pause(); return; }
   if (!el) setup(); if (ac && ac.state !== 'running') ac.resume().catch(() => {}); loud();
