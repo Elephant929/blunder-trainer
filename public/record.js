@@ -1,5 +1,6 @@
 // Record voices: your own recordings of what the bots and coaches say. They stay in this browser and win over the ready-made clips.
 // A line with neither is read by the device's voice. The voices file is the same one Cat Chess saves, so it works in both apps.
+import { hold } from './music.js';
 import { SISTER } from './name.js';
 import { VOICES, clips } from './voices.js';
 import { BOTS } from './bots.js';
@@ -42,19 +43,19 @@ async function tidy(blob) {
   for (let k = 0; k < n; k++) v.setInt16(44 + k * 2, d[i + k] / peak * .85 * 32767, true); return v.buffer;
 }
 const finish = () => { if (rec?.mr?.state === 'recording') rec.mr.stop(); };
-function quit() { const r = rec; rec = null; if (r) { clearTimeout(r.t); r.off = true; if (r.mr?.state === 'recording') r.mr.stop(); r.st?.getTracks().forEach(t => t.stop()); } clips.stop(); }
+function quit() { const r = rec; rec = null; hold(false); if (r) { clearTimeout(r.t); r.off = true; if (r.mr?.state === 'recording') r.mr.stop(); r.st?.getTracks().forEach(t => t.stop()); } clips.stop(); }
 
 // app: {esc, volume}
 export function initRecord(app) {
   const { esc } = app, dlg = $('dlg'), toast = m => { note = m; }; let note = '', who = 'kamilla', blocked = false, open = false;
   async function record(id, text) {
-    quit(); note = ''; audio(); const key = keyOf(id, text), r = rec = { key }; draw();
+    quit(); note = ''; audio(); const key = keyOf(id, text), r = rec = { key }; hold(true); draw();
     try {
       if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('blocked'); r.st = await navigator.mediaDevices.getUserMedia({ audio: true }); if (r.off) return r.st.getTracks().forEach(t => t.stop());
       const parts = [], mr = r.mr = new MediaRecorder(r.st); mr.ondataavailable = e => parts.push(e.data);
-      mr.onstop = async () => { clearTimeout(r.t); r.st.getTracks().forEach(t => t.stop()); if (r.off) return; try { await save(key, await tidy(new Blob(parts, { type: mr.mimeType }))); if (rec === r) clips.say(id, text, app.volume()); } catch (e) { toast(e.name === 'EncodingError' ? 'That recording was too short. Try again.' : e.message); } if (rec === r) rec = null; draw(); };
+      mr.onstop = async () => { clearTimeout(r.t); if (rec === r) hold(false); r.st.getTracks().forEach(t => t.stop()); if (r.off) return; try { await save(key, await tidy(new Blob(parts, { type: mr.mimeType }))); if (rec === r) clips.say(id, text, app.volume()); } catch (e) { toast(e.name === 'EncodingError' ? 'That recording was too short. Try again.' : e.message); } if (rec === r) rec = null; draw(); };
       mr.start(); blocked = false; r.on = true; r.t = setTimeout(finish, 12000); draw();
-    } catch { if (r.off) return; rec = null; blocked = true; draw(); }
+    } catch { if (r.off) return; rec = null; hold(false); blocked = true; draw(); }
   }
   function draw() {
     if (!open) return; const y = dlg.scrollTop, has = linesOf(who).some(([, l]) => l.some(t => ready.has(keyOf(who, t))));

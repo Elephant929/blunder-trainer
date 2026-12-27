@@ -1,4 +1,5 @@
 // The big finish when a game ends by checkmate: FINISH!, K.O., then the result. A tap or any key skips it.
+import { duck } from './music.js';
 import { audio } from './sound.js';
 const buf = {}, STEP = [0, 1150, 3100, 6200], calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches, esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const load = (ac, f) => buf[f] ??= fetch(`sounds/${f}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ac.decodeAudioData(b)).catch(() => { delete buf[f]; return null; });
@@ -13,7 +14,7 @@ function boom(ac, out, at, big) {
 }
 // o: {kind: 'win' | 'lose' | 'watch', face: html of the character on show, title, sub, flawless, volume}. Resolves when it is over.
 export function ko(o) {
-  stopKo();
+  stopKo(); duck(STEP[3]);
   return new Promise(done => {
     const d = document.createElement('dialog'), slow = calm(), rnd = (a, b) => a + Math.random() * (b - a), quit = []; d.className = `ko ${o.kind}${slow ? ' calm' : ''}`; d.setAttribute('aria-label', `K.O. ${o.title}`);
     const bits = [...Array(slow ? 0 : 26)].map(() => { const a = rnd(0, 6.283), r = rnd(35, 85); return `<i class="shard" style="--x:${(Math.cos(a) * r).toFixed(1)}vmax;--y:${(Math.sin(a) * r).toFixed(1)}vmax;--r:${Math.round(rnd(-720, 720))}deg;--s:${rnd(10, 34).toFixed(0)}px"></i>`; }).join('');

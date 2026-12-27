@@ -73,6 +73,7 @@ export function choose(bot, lines, rnd = Math.random, like = () => 0) {
 export async function botMove(bot, fen, form = 0, ms = 0) {
   const { like, shift, often } = mood(bot, fen, form), moves = new Map(new Chess(fen).moves({ verbose: true }).map(m => [m.from + m.to + (m.promotion || ''), m])), fancy = (u, i) => like && moves.has(u) ? like(moves.get(u), i) : 0;
   if (bot.elo) {
+    const mate = [...moves].find(([, m]) => m.san.endsWith('#')); if (mate && Math.random() < .95) return mate[0]; // the limited engine often puts mate off
     const o = { ms: ms || 600, mpv: 5, tag: 'play', elo: Math.max(1320, Math.min(3100, bot.elo + Math.round(shift))) }, l = await engine.go(fen, o) || await engine.go(fen, o); if (!l) return;
     // Among moves about as good as the one picked, it often goes for the kind it likes.
     const pick = l.findIndex(x => x?.pv[0] === l.move); if (!like || pick < 0 || l[pick].mate > 0 || Math.random() > often) return l.move; const w = winPct(l[pick]);
