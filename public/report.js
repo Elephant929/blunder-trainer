@@ -3,7 +3,7 @@ import { evalAt, side, play } from './analysis.js';
 import { engine, winPct } from './engine.js';
 import { findPuzzles } from './tactics.js';
 import { explain } from './coaches.js';
-import { KINDS, classify, findLure, isBad, legend, mark, trapText } from './kinds.js';
+import { KINDS, bookNames, bookText, classify, gemText, isBad, isStart, legend, lookCloser, mark, trapText } from './kinds.js';
 const MIN = 8;
 
 // Winning chances lost per move, and the rating that usually goes with it. Fitted to 89 Chess.com games between players rated 100 to 1530, and Lichess tournament games above that.
@@ -20,15 +20,17 @@ export function guess(losses, opp, res) {
 export function newReport(d, app) {
   const { esc } = app, { pos, me } = d, mine = pos.map((_, i) => i).filter(i => pos[i + 1] && side(pos[i].fen) === me), R = { ...d.rated }; let stage = 'idle', at = 0, kind = null, seen = null, brills = d.brills || null;
   const live = () => stage !== 'gone' && app.live(), num = i => `${pos[i].fen.split(' ')[5]}${side(pos[i].fen) === 'w' ? '.' : '...'} `, isBrill = i => brills?.some(f => f.ply === i && f.best[0].uci === f.played.uci), kindOf = i => isBrill(i) ? 'brilliant' : R[i]?.rate;
-  const missed = () => (brills || []).filter(f => f.best[0].uci !== f.played.uci);
+  const missed = () => (brills || []).filter(f => f.best[0].uci !== f.played.uci && R[f.ply]?.rate !== 'brilliant');
   async function run() {
-    if (stage !== 'idle' && stage !== 'failed') return; stage = 'moves'; at = 0; app.draw(); const todo = mine.filter(i => R[i]?.loss == null || R[i].more); let was = null;
+    if (stage !== 'idle' && stage !== 'failed') return; stage = 'moves'; at = 0; app.draw(); const todo = mine.filter(i => R[i]?.loss == null || R[i].more); let was = null; const book = isStart(pos[0].fen) ? await bookNames(pos.slice(1).map(p => p.san)) : []; if (!live()) return;
     for (const i of todo) {
-      const a = await evalAt(pos[i].fen, { ms: 160, mpv: 3, tag: 'rep' }), b = a && live() && await evalAt(pos[i + 1].fen, { ms: 160, mpv: 3, tag: 'rep' }); if (!live()) return; if (!a?.[0] || !b?.[0]) { stage = 'failed'; return app.draw(); }
-      const at0 = { fen: pos[i].fen, uci: pos[i + 1].uci, after: pos[i + 1].fen, a, b }, lure = await findLure({ ...at0, tag: 'rep' }); if (!live()) return;
-      const k = classify({ ...at0, lure, mate: b[0].mate === -0.5, last: pos[i].uci, before: was?.i === i - 2 ? was.now : null }), old = R[i]; was = { i, now: k.now };
+      let a = await evalAt(pos[i].fen, { ms: 160, mpv: 3, tag: 'rep' }), b = a && live() && await evalAt(pos[i + 1].fen, { ms: 160, mpv: 3, tag: 'rep' }); if (!live()) return; if (!a?.[0] || !b?.[0]) { stage = 'failed'; return app.draw(); }
+      // A move that looks like a mistake is checked again for longer, before and after it.
+      if (R[i]?.loss == null && winPct(a[0]) - (100 - winPct(b[0])) >= 9) { const x = await evalAt(pos[i].fen, { ms: 600, mpv: 3, tag: 'rep' }), y = x && live() && await evalAt(pos[i + 1].fen, { ms: 600, mpv: 3, tag: 'rep' }); if (!live()) return; if (x?.[0] && y?.[0]) { a = x; b = y; } }
+      const at0 = { fen: pos[i].fen, uci: pos[i + 1].uci, after: pos[i + 1].fen, a, b }, more = await lookCloser({ ...at0, tag: 'rep' }); if (!live()) return;
+      const k = classify({ ...at0, ...more, book: book[i], mate: b[0].mate === -0.5, last: pos[i].uci, before: was?.i === i - 2 ? was.now : null }), old = R[i]; was = { i, now: k.now };
       // The longer check decides how bad a move is. This one adds the finer types.
-      const rate = !old?.rate || (isBad(old.rate) ? k.rate === 'miss' : /brilliant|great|tricky/.test(k.rate)) ? k.rate : old.rate; R[i] = { loss: old?.loss ?? k.loss, rate, trick: rate === 'tricky' ? trapText(k.trap) : null }; at += .7 / todo.length; app.draw();
+      const rate = !old?.rate || (isBad(old.rate) ? /miss|book/.test(k.rate) : /brilliant|great|tricky|book/.test(k.rate)) ? k.rate : old.rate; R[i] = { loss: old?.loss ?? k.loss, rate, trick: rate === 'tricky' ? trapText(k.trap) : rate === 'brilliant' && k.gem ? gemText(k.gem, pos[i + 1].san) : rate === 'book' ? bookText(k.book) : null }; at += .7 / todo.length; app.draw();
     }
     if (!brills) { stage = 'brills'; const from = at; app.draw(); const f = await findPuzzles(pos, me, { tag: 'rep', only: true, live, onMove: (i, n) => { at = from + (1 - from) * i / n; app.draw(); } }); if (!live()) return; brills = f || []; }
     stage = 'done'; app.draw();
@@ -38,7 +40,7 @@ export function newReport(d, app) {
     const l = list(); return `<div class="repmoves"><p><b>${kind === 'missed' ? 'Brilliant moves you missed' : `Your ${KINDS[kind][1]}`}.</b> ${kind === 'missed' ? '' : KINDS[kind][4]} Tap one to see it on the board.</p><div class="row">${l.map(([i, , san]) => `<button data-r="move" data-i="${i}" aria-pressed="${i === seen}">${esc(num(i) + san)}</button>`).join('')}</div></div>`;
   }
   function say(i, uci, san) {
-    const f = brills?.find(f => f.ply === i), t = explain(pos[i].fen, uci); if (kind === 'missed') return `You played ${f.played.san}. ${san} gives up a piece and comes out better.`; if (kind === 'brilliant') return `${san} gives up a piece and comes out better. Hard to see, and you saw it.`;
+    const f = brills?.find(f => f.ply === i), t = explain(pos[i].fen, uci); if (kind === 'missed') return `You played ${f.played.san}. ${san} gives up a piece and comes out better.`; if (kind === 'brilliant') return R[i]?.trick || `${san} gives up a piece and comes out better. Hard to see, and you saw it.`;
     const l = Math.round(R[i].loss); return R[i].trick ? R[i].trick : kind === 'slip' || isBad(kind) ? `${san} cost you about ${l}% of your winning chances.` : t || `${san} keeps your position in good shape.`;
   }
   function html() {

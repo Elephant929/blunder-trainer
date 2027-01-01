@@ -11,10 +11,11 @@ export function exchange(c, sq) {
   take(c, m); const g = VAL[m.captured] - exchange(c, sq); c.undo(); return Math.max(0, g);
 }
 // The piece a move gives up, or null. It counts when the reply wins at least two pawns' worth more than the move took.
-export function gives(fen, uci) {
+// wide: a piece given to a pawn for two pawns counts too, like a knight or bishop that breaks open the king's pawns.
+export function gives(fen, uci, wide) {
   const c = new Chess(fen), m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }); if (c.isGameOver()) return null;
   const got = m.captured ? VAL[m.captured] : 0; let top = null;
-  for (const sq of new Set(c.moves({ verbose: true }).filter(m => m.captured && m.captured !== 'p').map(m => m.to))) { const n = exchange(c, sq); if (n - got >= 2 && (!top || n > top.n)) top = { n, sq, piece: c.get(sq).type }; }
+  for (const sq of new Set(c.moves({ verbose: true }).filter(m => m.captured && m.captured !== 'p').map(m => m.to))) { const n = exchange(c, sq), pawn = wide && c.moves({ verbose: true }).some(m => m.to === sq && m.captured && m.piece === 'p'); if (n - got >= (pawn ? 1 : 2) && (!top || n > top.n)) top = { n, sq, piece: c.get(sq).type }; }
   return top && { piece: top.piece, sq: top.sq };
 }
 const NAMES = { p: ['pawn', 'pawns'], n: ['knight', 'knights'], b: ['bishop', 'bishops'], r: ['rook', 'rooks'], q: ['queen', 'queens'] };

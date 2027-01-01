@@ -23,7 +23,7 @@ export async function analyse(fen, wrong, tag) {
 }
 
 // Checks one side's moves in a game. Returns the mistakes, or null if the engine stopped or live() turned false.
-export async function findMistakes(pos, me, { ms = 180, min = 10, tag, live = () => true, evals = [], onMove = () => {}, onFound = () => {}, onClose = () => {} }) {
+export async function findMistakes(pos, me, { ms = 180, min = 10, tag, book = [], live = () => true, evals = [], onMove = () => {}, onFound = () => {}, onClose = () => {} }) {
   const n = pos.length, found = [];
   for (let i = 0; i < n; i++) {
     if (evals[i]) continue; onMove(i, n);
@@ -32,6 +32,7 @@ export async function findMistakes(pos, me, { ms = 180, min = 10, tag, live = ()
   const cand = []; for (let i = 0; i < n - 1; i++) if (side(pos[i].fen) === me && winPct(evals[i]) - (100 - winPct(evals[i + 1])) >= min * .7) cand.push(i);
   for (const [k, i] of cand.entries()) {
     onClose(k, cand.length); const d = await analyse(pos[i].fen, pos[i + 1], tag); if (!live() || !d) return null;
+    if (book[i] != null && drop(d) < 20) continue; // a known opening move, not a mistake of theirs
     if (drop(d) >= min && d.best.length) { const f = { ply: i, ...d, last: pos[i].uci || null }; found.push(f); onFound(f); }
   }
   return found;

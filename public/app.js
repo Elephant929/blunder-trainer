@@ -9,7 +9,7 @@ import { initOpenings } from './openings.js';
 import { findPuzzles } from './tactics.js';
 import { NAME } from './name.js';
 import { advise, judge } from './coaches.js';
-import { RATE, findLure, isBad, mark } from './kinds.js';
+import { RATE, bookNames, isBad, isStart, lookCloser, mark } from './kinds.js';
 import { BOTS, as } from './bots.js';
 import { initSettings } from './settings.js';
 import { initWatch } from './watch.js';
@@ -189,7 +189,7 @@ async function startScan(ids, minor = $('minor').checked) {
     if (s) try {
       const pos = positions(g.pgn), opp = s === 'w' ? g.black : g.white, evals = [];
       const say = (t, f) => drawScan(`Game ${k + 1} of ${me.n}, against ${opp}: ${t}. ${plural(me.added, 'puzzle')} added.`, (k + f) / me.n);
-      const opt = { ms: 110, min: minor ? 10 : 20, tag: 'auto', live, evals, onMove: (i, n) => say(`move ${Math.ceil(i / 2) || 1} of ${Math.ceil((n - 1) / 2)}`, i / n * .8), onClose: (i, n) => say('checking the worst moves', .8 + .2 * i / n) };
+      const opt = { ms: 110, book: await bookOf(pos), min: minor ? 10 : 20, tag: 'auto', live, evals, onMove: (i, n) => say(`move ${Math.ceil(i / 2) || 1} of ${Math.ceil((n - 1) / 2)}`, i / n * .8), onClose: (i, n) => say('checking the worst moves', .8 + .2 * i / n) };
       found = await findMistakes(pos, s, opt); if (!found && live()) found = await findMistakes(pos, s, opt);
       if (!live()) return;
       for (const f of found || []) { const id = cardId(f), c = makeCard(f, g, s, ''); if (cards.has(id)) continue; if (f.few) { save('cards', id, c); me.added++; } else me.extra.push([id, c]); }
@@ -393,18 +393,19 @@ async function drawCoach() {
   if (!r.notes[i]) {
     say(`<p>Looking at ${esc(num(fen, p.san))}…</p>`); await new Promise(f => coachT = setTimeout(f, 250)); if (!now()) return;
     engine.cancel('coach'); const a = await evalAt(fen, { ms: 700, mpv: 8, tag: 'coach' }), q = a && play(fen, p.uci), b = q && (q.mate ? [{ mate: -0.5, pv: [] }] : await evalAt(p.fen, { ms: 600, mpv: 3, tag: 'coach' })), was = r.evals?.[i - 2];
-    const lure = b && !q.over ? await findLure({ fen, uci: p.uci, after: p.fen, a, b, tag: 'coach' }) : null;
-    if (!now()) return; if (!a?.[0] || !b?.[0]) return say('<p>The engine stopped answering. Step to another move and back to try again.</p>'); r.notes[i] = { a, v: judge(fen, p.uci, q, a, b, own ? 'your opponent' : 'you', { last: r.pos[i - 1].uci, lure, before: was ? 100 - winPct(was) : null }) }; if (!$('review').classList.contains('brill')) drawBoard(); return drawCoach();
+    const more = b && !q.over ? await lookCloser({ fen, uci: p.uci, after: p.fen, a, b, tag: 'coach' }) : {}; more.book = (await bookOf(r.pos))[i - 1];
+    if (!now()) return; if (!a?.[0] || !b?.[0]) return say('<p>The engine stopped answering. Step to another move and back to try again.</p>'); r.notes[i] = { a, v: judge(fen, p.uci, q, a, b, own ? 'your opponent' : 'you', { last: r.pos[i - 1].uci, ...more, before: was ? 100 - winPct(was) : null }) }; if (!$('review').classList.contains('brill')) drawBoard(); return drawCoach();
   }
   const { a, v } = r.notes[i], bad = v.why, t = advise(k.style, fen, a), same = t.uci === p.uci;
   say(`<p class="${v.rate}"><b class="tone">${mark(v.rate)}${own ? 'Your move' : 'Their move'}, ${esc(num(fen, p.san))}: ${RATE[v.rate].toLowerCase()}.</b></p><p>${own && isBad(v.rate) && k.style === 'ged' ? 'Let’s look at that one. ' : ''}${esc(bad ? `${v.why} ${own ? 'Better was' : 'They had'} ${v.better}. ${v.plan || ''}` : v.trick || v.plan || 'It keeps the position steady.')}</p>${same ? `<p>That is my choice too.</p>` : `<p>${VOICE[k.style][1]}<b>${esc(t.san)}</b>. ${esc(t.text)}</p>`}${spot(own && brillAt(i - 1))}`);
 }
+const bookOf = pos => isStart(pos[0].fen) ? bookNames(pos.slice(1).map(p => p.san)) : Promise.resolve([]);
 async function scan() {
   const r = rv; engine.cancel('scan'); const run = r.run = {}, live = () => rv === r && r.run === run, prog = (t, f) => { $('prog').textContent = t; $('pbar').hidden = f == null; $('pbar').firstChild.style.width = (f || 0) * 100 + '%'; };
   r.rep?.stop(); r.rep = null; $('rreport').innerHTML = ''; r.found = []; drawList(); prog('Starting the engine (a 7 MB download the first time)…', 0);
   if (!await engine.start()) { if (live()) prog('The engine could not start here. You can still step to a mistake and add it by hand.'); return; }
   if (!live()) return;
-  const found = await findMistakes(r.pos, r.me, { tag: 'scan', live, evals: r.evals, onMove: (i, n) => { prog(`Checking move ${Math.ceil(i / 2) || 1} of ${Math.ceil((n - 1) / 2)}`, i / n * .85); graph(); }, onClose: (k, n) => { graph(); prog('Looking closer at the worst moves', .85 + .15 * k / n); }, onFound: f => { r.found.push(f); drawList(); } });
+  const found = await findMistakes(r.pos, r.me, { tag: 'scan', book: await bookOf(r.pos), live, evals: r.evals, onMove: (i, n) => { prog(`Checking move ${Math.ceil(i / 2) || 1} of ${Math.ceil((n - 1) / 2)}`, i / n * .85); graph(); }, onClose: (k, n) => { graph(); prog('Looking closer at the worst moves', .85 + .15 * k / n); }, onFound: f => { r.found.push(f); drawList(); } });
   if (!live()) return; if (!found) return prog('The check stopped early. Open the game again to restart it.');
   const b = found.filter(f => drop(f) >= 20).length, m = found.length - b;
   prog(found.length ? `Found ${[b && plural(b, 'blunder'), m && plural(m, 'mistake')].filter(Boolean).join(' and ')} of yours.` : 'No clear mistakes of yours in this game. You can still add any move yourself.'); drawList(); graph();

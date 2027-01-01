@@ -22,7 +22,7 @@ You can also play real people on Lichess with your own account (`public/lichess.
 
 **Fun puzzles** gives five short puzzles a day, endless ones, a two-minute rush and another go at the ones you missed. They come from Lichess and from public Chess.com games, found with Stockfish.
 
-Each move gets a type with its own colour and symbol (`public/kinds.js`): brilliant, great, best, good, tricky, inaccuracy, mistake, miss or blunder. A tricky move isn't a bad one. It sets a trap or leaves only one good answer.
+Each move gets a type with its own colour and symbol (`public/kinds.js`): brilliant, great, best, good, book, tricky, inaccuracy, mistake, miss or blunder. A brilliant move gives up a piece and is the best move or nearly. A book move is a known opening move and shows the opening's name. A tricky move isn't a bad one. It sets a trap or leaves only one good answer. Brilliant and book follow the same rules as Checkmeow Play.
 
 **Bigger board** under the board hides the menu and fills the height of the window. Escape brings it back.
 
